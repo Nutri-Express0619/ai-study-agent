@@ -1,3 +1,4 @@
+
 import json
 
 from llm import call_llm
@@ -16,7 +17,6 @@ def is_simple_task(question: str) -> bool:
     if not text:
         return True
 
-    # 明确包含多个目标或复杂工作要求时，交给 LLM 规划。
     complex_markers = [
         "制定计划",
         "制定方案",
@@ -42,7 +42,6 @@ def is_simple_task(question: str) -> bool:
     if any(marker in text for marker in complex_markers):
         return False
 
-    # 包含多个明确目标的常见表达，视为复杂任务。
     multi_goal_markers = [
         "并制定",
         "并设计",
@@ -60,7 +59,6 @@ def is_simple_task(question: str) -> bool:
     if any(marker in text for marker in multi_goal_markers):
         return False
 
-    # 其他未被识别为复杂任务的请求，按单步任务处理。
     return True
 
 
@@ -72,7 +70,6 @@ def plan_task(question: str) -> dict:
     复杂任务：交给 LLM 生成多步骤计划。
     """
 
-    # 确定性判断：简单任务不再交给 LLM 拆分。
     if is_simple_task(question):
         result = {
             "goal": question.strip(),
@@ -133,7 +130,6 @@ def plan_task(question: str) -> dict:
         result = call_llm(messages)
         content = result["message"]["content"].strip()
 
-        # 清理模型可能返回的 Markdown 代码块
         content = content.replace("```json", "").replace("```", "").strip()
 
         log("Planner 原始输出", content)
@@ -156,7 +152,6 @@ def plan_task(question: str) -> dict:
             "error": "Planner 调用失败"
         }
 
-    # 校验返回结构
     if not isinstance(plan_data, dict):
         return {
             "goal": question,
@@ -174,7 +169,6 @@ def plan_task(question: str) -> dict:
             "error": "Planner 缺少 goal 或 plan 字段"
         }
 
-    # 校验每个计划步骤
     validated_plan = []
 
     for item in plan:

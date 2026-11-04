@@ -1,12 +1,12 @@
 
 import json
-
+import re
 from agent.brain import think, judge_plan_step
 from agent.executor import execute
 from agent.memory_extractor import extract_memory
 from agent.planner import plan_task
 from agent.logger import log
-from llm import call_llm
+from llm import call_llm, LLMRequestError
 
 from long_memory import (
     add_memory,
@@ -17,23 +17,52 @@ from long_memory import (
 
 
 # =====================
+# LLM 请求异常统一状态
+# =====================
+
+def llm_error_result(state, stage, exc):
+    """
+    将 LLM 请求异常转换为 Graph 可识别的错误状态。
+    全局 retry_count 在这里统一增加一次。
+    """
+    retry_count = (state.get("retry_count", 0) or 0) + 1
+
+    error = str(exc)
+
+    log(
+        "LLM REQUEST ERROR",
+        {
+            "stage": stage,
+            "error": error,
+            "retry_count": retry_count
+        }
+    )
+
+    return {
+        "has_error": True,
+        "error": error,
+        "error_stage": stage,
+        "retry_count": retry_count
+    }
+
+
+# =====================
 # 判断用户是否明确提出记忆操作
 # =====================
+
 def is_explicit_memory_request(question):
     """
-    只识别明确的长期记忆操作意图。
-    这是一层简单的规则防线，不替代 Memory Extractor。
+    识别用户明确提出的长期记忆新增、修改和删除意图。
+    这里只负责判断是否进入 Memory Extractor，
+    不负责判断具体的记忆操作内容。
     """
-
     text = question.strip()
 
     if not text:
         return False
 
-    # 明确的记忆保存意图
     add_patterns = (
         "记住",
-        "请记住",
         "帮我记住",
         "记一下",
         "记下来",
@@ -43,24 +72,34 @@ def is_explicit_memory_request(question):
         "记到长期记忆",
     )
 
-    # 明确的记忆修改意图
     update_patterns = (
         "把我的",
+        "把我学习的",
+        "将我学习的",
         "修改我的记忆",
         "更新我的记忆",
         "更改我的记忆",
+        "更新为",
+        "修改为",
+        "改为",
+        "改成",
+        "替换为",
         "以前喜欢",
         "现在改成",
         "把之前的",
     )
 
-    # 明确的记忆删除意图
     delete_patterns = (
         "忘记我的",
         "删除我的记忆",
         "删掉我的记忆",
         "删除关于我的",
         "忘掉关于我的",
+        "删除我学习的",
+        "删掉我学习的",
+        "忘记我学习的",
+        "删除我的学习目标",
+        "删除学习目标",
     )
 
     patterns = (
@@ -75,10 +114,10 @@ def is_explicit_memory_request(question):
 # =====================
 # Memory Extractor 节点
 # =====================
+
 def memory_extractor_node(state):
     question = state.get("question", "")
 
-    # 普通任务不进入记忆提取流程
     if not is_explicit_memory_request(question):
         log(
             "MEMORY SKIPPED",
@@ -94,13 +133,19 @@ def memory_extractor_node(state):
             "remember": False
         }
 
-    # 只有明确提出记忆操作时才调用 LLM
-    result = extract_memory(state)
+    try:
+        result = extract_memory(state)
+
+    except LLMRequestError as exc:
+        return llm_error_result(
+            state,
+            "memory_extractor",
+            exc
+        )
 
     remember = result.get("remember", False)
     new_memory = result.get("new_memory")
 
-    # 再做一次基本结构校验
     if not remember or not isinstance(new_memory, dict):
         return {
             "new_memory": None,
@@ -122,9 +167,11 @@ def memory_extractor_node(state):
     return {
         "new_memory": new_memory,
         "memory_source": question,
-        "remember": True
+        "remember": True,
+        "has_error": False,
+        "error": None,
+        "error_stage": None
     }
-
 
 
 # =====================
@@ -136,10 +183,18 @@ def planner_node(state):
 
     log("PLANNER INPUT", question)
 
-    result = plan_task(question)
+    try:
+        result = plan_task(question)
+
+    except LLMRequestError as exc:
+        return llm_error_result(
+            state,
+            "planner",
+            exc
+        )
+
     plan = result.get("plan", [])
 
-    # 计划生成失败：明确记录状态，不伪装成完成。
     if not plan:
         error_message = result.get(
             "error",
@@ -160,7 +215,6 @@ def planner_node(state):
             "answer": f"计划生成失败：{error_message}"
         }
 
-    # 找到第一步任务。
     first_task = next(
         (
             item.get("task")
@@ -173,7 +227,6 @@ def planner_node(state):
         None
     )
 
-    # 计划没有有效的第一步任务时，终止计划。
     if not first_task:
         log("PLANNER FAILED", "计划中没有有效的第一步任务")
 
@@ -206,25 +259,30 @@ def planner_node(state):
         "action": {},
         "has_error": False,
         "error": None,
+        "error_stage": None,
         "retry_count": 0
     }
-
-
 
 
 # =====================
 # Brain 节点
 # =====================
 
-
 def brain_node(state):
     user_id = "user_001"
 
-    long_memory = get_user_memory(user_id)
-    state["memory"] = long_memory
+    try:
+        long_memory = get_user_memory(user_id)
+        state["memory"] = long_memory
 
-    # Brain 只负责决策，不在这里判断上一步是否完成。
-    action = think(state)
+        action = think(state)
+
+    except LLMRequestError as exc:
+        return llm_error_result(
+            state,
+            "brain",
+            exc
+        )
 
     log(
         "Brain决策",
@@ -241,8 +299,9 @@ def brain_node(state):
         "thought": action.get("reason"),
         "long_memory": long_memory,
         "step": state.get("step", 0) + 1,
-        "has_error": state.get("has_error", False),
-        "error": state.get("error"),
+        "has_error": False,
+        "error": None,
+        "error_stage": None,
         "retry_count": state.get("retry_count", 0)
     }
 
@@ -250,8 +309,17 @@ def brain_node(state):
 # =====================
 # Executor 节点
 # =====================
+
 def executor_node(state):
-    result = execute(state)
+    try:
+        result = execute(state)
+
+    except LLMRequestError as exc:
+        return llm_error_result(
+            state,
+            "executor",
+            exc
+        )
 
     current_retry = state.get("retry_count", 0)
     has_error = result.get("has_error", False)
@@ -262,26 +330,22 @@ def executor_node(state):
         new_retry = current_retry
 
     return {
-        # 执行结果
         "observation": result.get("observation"),
-
-        # 最终回答
         "answer": result.get("answer"),
-
-        # 来源
         "source": result.get("source"),
 
-        # Tool 调用历史
         "tool_history": result.get(
             "tool_history",
             state.get("tool_history", [])
         ),
 
-        # 错误恢复
-        "has_error": result.get("has_error", False),
+        "has_error": has_error,
         "error": result.get("error"),
-
-        # 更新重试计数器
+        "error_stage": (
+            "executor"
+            if has_error
+            else None
+        ),
         "retry_count": new_retry
     }
 
@@ -289,6 +353,7 @@ def executor_node(state):
 # =====================
 # Memory 保存节点
 # =====================
+
 def memory_save_node(state):
     remember = state.get("remember", False)
     new_memory = state.get("new_memory")
@@ -317,42 +382,75 @@ def memory_save_node(state):
     new_value = new_memory.get("new_value")
 
     if action == "add":
-        add_memory(user_id, key, value)
-        answer = f"好的，我已经记住你的{key}：{value}。"
+        operation_result = add_memory(
+            user_id,
+            key,
+            value
+        )
 
     elif action == "update":
-        update_memory(
+        operation_result = update_memory(
             user_id,
             key,
             old_value,
             new_value
         )
 
-        answer = (
-            f"好的，我已经把你的"
-            f"{old_value}"
-            f"修改为"
-            f"{new_value}。"
+    elif action == "delete":
+        operation_result = delete_memory(
+            user_id,
+            key,
+            value
         )
 
-    elif action == "delete":
-        delete_memory(user_id, key, value)
-        answer = f"好的，我已经删除你的{value}记录。"
+    else:
+        operation_result = {
+            "success": False,
+            "message": "未知记忆操作",
+            "changed": False
+        }
+
+    success = operation_result["success"]
+    message = operation_result["message"]
+    changed = operation_result["changed"]
+
+    if success:
+        if action == "add":
+            if changed:
+                answer = f"好的，我已经记住你的{key}：{value}。"
+            else:
+                answer = f"你的{key}：{value}已经在记忆中了，无需重复保存。"
+
+        elif action == "update":
+            if changed:
+                answer = (
+                    f"好的，我已经把你的"
+                    f"{old_value}"
+                    f"修改为"
+                    f"{new_value}。"
+                )
+            else:
+                answer = message
+
+        elif action == "delete":
+            answer = f"好的，我已经删除你的{value}记录。"
 
     else:
-        answer = "未知记忆操作。"
+        answer = f"记忆操作未成功：{message}。"
 
     log(
-        "MEMORY SAVED",
+        "MEMORY SAVE RESULT",
         {
             "action": action,
             "key": key,
-            "value": value
+            "success": success,
+            "changed": changed,
+            "message": message
         }
     )
 
     return {
-        "memory_saved": True,
+        "memory_saved": success,
         "remember": False,
         "new_memory": None,
         "long_memory": get_user_memory(user_id),
@@ -361,7 +459,9 @@ def memory_save_node(state):
     }
 
 
-
+# =====================
+# Planner 计划推进节点
+# =====================
 
 def plan_progress_node(state):
     """
@@ -397,7 +497,6 @@ def plan_progress_node(state):
         log("计划推进", f"找不到步骤 {current_step}")
         return {}
 
-    # 还有后续步骤，进入下一步。
     if current_index + 1 < len(plan):
         next_item = plan[current_index + 1]
         next_step = next_item.get("step", current_step + 1)
@@ -423,11 +522,11 @@ def plan_progress_node(state):
             "action": {},
             "has_error": False,
             "error": None,
+            "error_stage": None,
             "retry_count": 0,
             "answer": None
         }
 
-    # 最后一步完成：保留最后一步编号，结束整个计划。
     log("计划推进", "所有计划步骤均已完成")
 
     return {
@@ -443,6 +542,10 @@ def plan_progress_node(state):
     }
 
 
+# =====================
+# Planner 步骤验收节点
+# =====================
+
 def plan_step_judge_node(state):
     """
     判断当前计划步骤是否完成。
@@ -451,29 +554,33 @@ def plan_step_judge_node(state):
     plan = state.get("plan") or []
     current_task = state.get("current_task")
 
-    # 没有当前计划任务，不进行验收。
     if not plan or not current_task:
         log("计划步骤判断", "没有当前计划任务")
         return {
             "plan_step_completed": False
         }
 
-    # 工具执行错误由现有 error_handler 处理。
-    # 不把工具错误计入步骤验收重试次数。
     if state.get("has_error", False):
         log("计划步骤判断", "执行发生错误，交由错误恢复流程处理")
         return {
             "plan_step_completed": False
         }
 
-    completed = judge_plan_step(state)
+    try:
+        completed = judge_plan_step(state)
+
+    except LLMRequestError as exc:
+        return llm_error_result(
+            state,
+            "plan_step_judge",
+            exc
+        )
 
     current_retry = state.get(
         "plan_step_retry_count",
         0
     ) or 0
 
-    # 验收通过，允许后续节点推进计划。
     if completed:
         log(
             "计划步骤判断",
@@ -484,12 +591,9 @@ def plan_step_judge_node(state):
             }
         )
 
-        # 只有验收通过后，才把当前步骤记入结果列表。
-        # 这样验收失败重试时，不会把失败尝试当作正式结果。
         plan_results = list(state.get("plan_results") or [])
         current_step = state.get("current_plan_step", 1)
 
-        # 防止同一步骤意外重复记录：已存在则更新，不存在则追加。
         step_result = {
             "step": current_step,
             "task": current_task,
@@ -525,12 +629,12 @@ def plan_step_judge_node(state):
         return {
             "plan_step_completed": True,
             "plan_results": plan_results,
+            "has_error": False,
+            "error": None,
+            "error_stage": None
         }
 
-    # 验收未通过，增加独立的重试计数。
     new_retry = current_retry + 1
-
-    # 初次执行不通过后，允许再尝试两次。
     max_retries = 2
 
     log(
@@ -544,7 +648,6 @@ def plan_step_judge_node(state):
         }
     )
 
-    # 重试耗尽：明确标记计划失败，不能伪装成完成。
     if new_retry > max_retries:
         log(
             "计划步骤判断",
@@ -569,15 +672,16 @@ def plan_step_judge_node(state):
             }
         }
 
-    # 还有重试机会，保留当前任务并返回 Brain 再次决策。
     return {
         "plan_step_completed": False,
         "plan_step_retry_count": new_retry
     }
 
+
 # =====================
 # 最终答案汇总节点
 # =====================
+
 def final_summary_node(state):
     """
     汇总计划执行结果，并校验用户明确提出的输出约束。
@@ -587,8 +691,6 @@ def final_summary_node(state):
     3. JSON 格式
     4. 校验失败后最多修正两次
     """
-    import re
-
     question = state.get("question", "")
     plan_results = state.get("plan_results") or []
 
@@ -642,7 +744,6 @@ def final_summary_node(state):
         ),
     }
 
-    # 识别“用三句话回答”“控制在 5 个句子”等要求。
     sentence_match = re.search(
         r"([一二两三四五六七八九十\d]+)\s*(?:句话|个句子)",
         question,
@@ -653,7 +754,6 @@ def final_summary_node(state):
             sentence_match.group(1)
         )
 
-    # 只在用户明确要求列点、要点或条目时识别数量。
     if re.search(r"列出|要点|条目|项目|分点|几点", question):
         bullet_match = re.search(
             r"([一二两三四五六七八九十\d]+)\s*"
@@ -699,7 +799,6 @@ def final_summary_node(state):
         expected_sentences = constraints["sentence_count"]
 
         if expected_sentences is not None:
-            # 统计常见中英文句末标点，忽略小数点。
             endings = re.findall(
                 r"[。！？!?]+|(?<!\d)\.(?=\s|$)",
                 checked_answer,
@@ -729,7 +828,6 @@ def final_summary_node(state):
         if constraints["json_required"]:
             json_text = checked_answer
 
-            # 兼容 Markdown 代码围栏包裹的 JSON。
             if json_text.startswith("```"):
                 json_text = re.sub(
                     r"^```(?:json)?\s*|\s*```$",
@@ -750,24 +848,33 @@ def final_summary_node(state):
     answer = ""
     last_errors = []
 
-    # 总共最多生成三次：首次生成一次，失败后最多修正两次。
     max_attempts = 3
 
     for attempt in range(max_attempts):
         try:
             response = call_llm(messages)
-            answer = (
-                (response.get("message") or {})
-                .get("content", "")
-                .strip()
-            )
 
-            if not answer:
-                raise ValueError("LLM 返回内容为空")
+        except LLMRequestError as exc:
+            # 将最终汇总阶段的 LLM 请求异常转换为 Graph 错误状态。
+            return llm_error_result(
+                state,
+                "final_summary",
+                exc
+            )
 
         except Exception as exc:
             log("FINAL SUMMARY FAILED", str(exc))
             last_errors = ["最终答案生成失败。"]
+            break
+
+        answer = (
+            (response.get("message") or {})
+            .get("content", "")
+            .strip()
+        )
+
+        if not answer:
+            last_errors = ["LLM 返回内容为空。"]
             break
 
         errors = validate_answer(answer)
@@ -787,17 +894,18 @@ def final_summary_node(state):
                 "FINAL SUMMARY COMPLETED",
                 {"answer_length": len(answer)},
             )
+
             return {
                 "answer": answer,
                 "source": "planner_summary",
                 "has_error": False,
                 "error": None,
+                "error_stage": None
             }
 
         if attempt == max_attempts - 1:
             break
 
-        # 将校验失败原因反馈给模型，让模型修正答案。
         messages = [
             {
                 "role": "system",

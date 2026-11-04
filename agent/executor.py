@@ -13,20 +13,27 @@ def call_mcp_tool(
         args
 ):
     async def run():
-        client = MCPClient()
-        await client.connect()
-        result = await client.call_tool(
-            tool_name,
-            args
-        )
-        output = []
-        for item in result.content:
-            if hasattr(item, "text"):
-                output.append(
-                    item.text
-                )
-        await client.disconnect()
-        return "\n".join(output)
+
+        # 使用 async with 自动管理 MCP 连接
+        async with MCPClient() as client:
+
+            result = await client.call_tool(
+                tool_name,
+                args
+            )
+
+            output = []
+
+            for item in result.content:
+
+                if hasattr(item, "text"):
+
+                    output.append(
+                        item.text
+                    )
+
+            return "\n".join(output)
+
     return asyncio.run(
         run()
     )

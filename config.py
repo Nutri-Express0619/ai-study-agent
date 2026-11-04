@@ -9,6 +9,10 @@ BASE_URL = os.getenv("OLLAMA_BASE_URL")
 
 MODEL = os.getenv("OLLAMA_MODEL")
 
+# LLM 请求超时配置
+LLM_CONNECT_TIMEOUT = int(os.getenv("LLM_CONNECT_TIMEOUT", "10"))
+LLM_READ_TIMEOUT = int(os.getenv("LLM_READ_TIMEOUT", "120"))
+
 
 
 

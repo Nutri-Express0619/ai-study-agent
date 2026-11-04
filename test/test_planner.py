@@ -1,3 +1,4 @@
+
 import json
 import unittest
 from unittest.mock import patch
@@ -50,11 +51,12 @@ class TestPlanner(unittest.TestCase):
             }
         }
 
-        result = plan_task("帮我学习 RAG")
+        result = plan_task("帮我制定 RAG 学习计划")
 
         self.assertEqual(result["goal"], "学习 RAG")
         self.assertEqual(len(result["plan"]), 2)
         self.assertNotIn("error", result)
+        mock_call_llm.assert_called_once()
 
     @patch("agent.planner.call_llm")
     def test_invalid_json(self, mock_call_llm):
@@ -62,11 +64,13 @@ class TestPlanner(unittest.TestCase):
             "message": {"content": "这不是合法 JSON"}
         }
 
-        result = plan_task("测试任务")
+        question = "请分析并制定测试任务的执行方案"
+        result = plan_task(question)
 
-        self.assertEqual(result["goal"], "测试任务")
+        self.assertEqual(result["goal"], question)
         self.assertEqual(result["plan"], [])
         self.assertIn("error", result)
+        mock_call_llm.assert_called_once()
 
     @patch("agent.planner.call_llm")
     def test_missing_fields(self, mock_call_llm):
@@ -78,10 +82,11 @@ class TestPlanner(unittest.TestCase):
             }
         }
 
-        result = plan_task("测试任务")
+        result = plan_task("请分析并制定 Python 学习方案")
 
         self.assertEqual(result["plan"], [])
         self.assertIn("error", result)
+        mock_call_llm.assert_called_once()
 
     @patch("agent.planner.call_llm")
     def test_invalid_plan_items(self, mock_call_llm):
@@ -99,7 +104,7 @@ class TestPlanner(unittest.TestCase):
             }
         }
 
-        result = plan_task("学习 Agent")
+        result = plan_task("请分析并制定 Agent 学习方案")
 
         self.assertEqual(
             result["plan"],
@@ -109,6 +114,7 @@ class TestPlanner(unittest.TestCase):
             ],
         )
         self.assertNotIn("error", result)
+        mock_call_llm.assert_called_once()
 
     @patch("agent.planner.call_llm")
     def test_json_not_dict(self, mock_call_llm):
@@ -116,10 +122,11 @@ class TestPlanner(unittest.TestCase):
             "message": {"content": '["任务一", "任务二"]'}
         }
 
-        result = plan_task("测试任务")
+        result = plan_task("请分析并制定测试任务的执行方案")
 
         self.assertEqual(result["plan"], [])
         self.assertIn("error", result)
+        mock_call_llm.assert_called_once()
 
     @patch("agent.planner.call_llm")
     def test_no_valid_steps(self, mock_call_llm):
@@ -136,11 +143,12 @@ class TestPlanner(unittest.TestCase):
             }
         }
 
-        result = plan_task("学习 Agent")
+        result = plan_task("请分析并制定 Agent 学习方案")
 
         self.assertEqual(result["goal"], "学习 Agent")
         self.assertEqual(result["plan"], [])
         self.assertIn("error", result)
+        mock_call_llm.assert_called_once()
 
 
 if __name__ == "__main__":

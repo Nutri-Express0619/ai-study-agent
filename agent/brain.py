@@ -1,5 +1,4 @@
-
-from llm import call_llm
+from llm import call_llm, LLMRequestError
 import json
 from agent.logger import log
 
@@ -144,6 +143,9 @@ def judge_plan_step(state):
             return False
 
         return parsed.get("completed") is True
+
+    except LLMRequestError:
+        raise
 
     except Exception as e:
         log("计划步骤完成度判断失败", str(e))

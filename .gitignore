@@ -1,3 +1,4 @@
+
 # Environment variables and secrets
 .env
 .env.*
@@ -10,6 +11,7 @@ env/
 
 # Python cache and compiled files
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 
@@ -43,10 +45,8 @@ Thumbs.db
 # Local learning documents
 data/
 
-# Personal memory data
-storage/user_memory.json
+# Backup files
+*.bak
 
-# Python cache
-__pycache__/
-**/__pycache__/
+# Old agent file
 old_agent.py
