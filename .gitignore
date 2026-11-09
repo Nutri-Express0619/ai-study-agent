@@ -22,6 +22,9 @@ __pycache__/
 .coverage
 htmlcov/
 
+# Local cache
+.cache/
+
 # Local vector database
 chroma_db/
 
