@@ -7,3 +7,4 @@ python-dotenv==1.2.3
 requests==2.34.2
 pypdf==6.19.0
 pydantic==2.13.5
+FlagEmbedding==1.4.2
