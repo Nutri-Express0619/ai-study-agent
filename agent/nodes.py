@@ -20,6 +20,34 @@ from llm import call_llm, stream_llm, LLMRequestError
 
 
 # =====================
+# 流式阶段提示
+# =====================
+
+def emit_stage(config, stage, message):
+    """
+    在流式模式下推送当前执行阶段。
+
+    非流式调用或运行环境不支持 Custom Stream 时静默跳过，
+    不影响正常执行。
+    """
+
+    configurable = (config or {}).get("configurable") or {}
+
+    if not configurable.get("stream_tokens"):
+        return
+
+    try:
+        get_stream_writer()({
+            "type": "stage",
+            "stage": stage,
+            "message": message,
+        })
+
+    except Exception:
+        pass
+
+
+# =====================
 # LLM 请求异常统一状态
 # =====================
 
@@ -225,8 +253,10 @@ def memory_extractor_node(state):
 # Planner 节点
 # =====================
 
-def planner_node(state):
+def planner_node(state, config=None):
     question = state.get("question", "")
+
+    emit_stage(config, "planning", "正在规划任务...")
 
     log("PLANNER INPUT", question)
 
@@ -318,8 +348,10 @@ def planner_node(state):
 # Brain 节点
 # =====================
 
-def brain_node(state):
+def brain_node(state, config=None):
     user_id = "user_001"
+
+    emit_stage(config, "thinking", "正在分析问题...")
 
     try:
         long_memory = get_user_memory(user_id)
@@ -379,7 +411,9 @@ def brain_node(state):
 
 
 
-def executor_node(state):
+def executor_node(state, config=None):
+    emit_stage(config, "executing", "正在执行任务...")
+
     try:
         result = execute(state)
 
@@ -968,6 +1002,8 @@ def final_summary_node(state, config=None):
     """
 
     question = state.get("question", "") or ""
+
+    emit_stage(config, "generating", "正在生成回答...")
 
     plan_results = state.get("plan_results") or []
     evidence_results = state.get("evidence_results") or []

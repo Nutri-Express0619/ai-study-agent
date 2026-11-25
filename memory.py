@@ -79,12 +79,19 @@ def add_message(
     role,
     content,
     session_id=DEFAULT_SESSION_ID,
+    ensure_session=True,
 ):
-    """向指定会话添加消息。"""
+    """
+    向指定会话添加消息。
+
+    ensure_session=False 时不会自动创建会话，
+    用于避免会话被删除后又被写入操作重新创建。
+    """
 
     _validate_session_id(session_id)
 
-    _ensure_session(session_id)
+    if ensure_session:
+        _ensure_session(session_id)
 
     insert_message(
         session_id,
@@ -97,12 +104,18 @@ def add_message(
 # 获取消息
 # ============================
 
-def get_messages(session_id=DEFAULT_SESSION_ID):
-    """获取指定会话的全部聊天记录。"""
+def get_messages(session_id=DEFAULT_SESSION_ID, ensure_session=True):
+    """
+    获取指定会话的全部聊天记录。
+
+    ensure_session=False 时只读取已有记录，
+    不会为不存在的会话自动创建记录。
+    """
 
     _validate_session_id(session_id)
 
-    _ensure_session(session_id)
+    if ensure_session:
+        _ensure_session(session_id)
 
     messages = get_message_records(session_id)
 

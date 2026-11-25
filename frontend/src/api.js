@@ -73,6 +73,15 @@ export async function streamMessage(
 
       if (typeof data.detail === 'string') {
         message = data.detail
+      } else if (Array.isArray(data.detail)) {
+        // Pydantic 校验错误：detail 是数组
+        const details = data.detail
+          .map(item => item?.msg)
+          .filter(Boolean)
+
+        if (details.length > 0) {
+          message = details.join('；')
+        }
       } else if (data.detail?.message) {
         message = data.detail.message
       }

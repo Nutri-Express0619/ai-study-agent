@@ -1,9 +1,13 @@
 
 import json
 import logging
+import os
+import queue
+import threading
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -13,7 +17,6 @@ from memory import (
     create_session,
     delete_session,
     get_messages,
-    add_message,
 )
 
 from database import (
@@ -22,6 +25,7 @@ from database import (
     get_session_record,
     update_session_title,
     update_session_pinned,
+    insert_chat_turn,
 )
 
 
@@ -32,6 +36,25 @@ app = FastAPI(
     title="AI Study Agent API",
     description="通过 FastAPI 调用 LangGraph AI 学习助手",
     version="1.0.0",
+)
+
+# 开发环境默认允许 Vite 开发服务器跨域访问；
+# 部署时通过 CORS_ALLOW_ORIGINS 环境变量配置实际前端地址。
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOW_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -67,8 +90,11 @@ class SessionUpdateRequest(BaseModel):
 def build_initial_state(question: str, session_id: str):
     """构造全新的 LangGraph 执行状态，避免同一会话的旧任务状态残留。"""
 
+    # 聊天入口已经校验过会话存在，这里只读取历史，
+    # 不再隐式创建会话，避免已删除的会话被重新写回。
     chat_history = get_messages(
         session_id=session_id,
+        ensure_session=False,
     )
 
     return {
@@ -166,20 +192,13 @@ def execute_chat(
             detail="question 不能为空",
         )
 
-    # 1. 保存用户输入
-    add_message(
-        "user",
-        question,
-        session_id=session_id,
-    )
-
-    # 2. 构造 Agent 初始状态
+    # 1. 构造 Agent 初始状态
     initial_state = build_initial_state(
         question,
         session_id,
     )
 
-    # 3. 调用 LangGraph
+    # 2. 调用 LangGraph
     try:
         state = graph.invoke(
             initial_state,
@@ -223,12 +242,13 @@ def execute_chat(
             },
         )
 
-    # 5. 保存 AI 回答
-    add_message(
-        "assistant",
-        answer,
-        session_id=session_id,
-    )
+    # 5. 成功后才写入完整一轮对话，失败请求不进入历史
+    if session_exists(session_id):
+        insert_chat_turn(
+            session_id,
+            question,
+            answer,
+        )
 
     return {
         "question": question,
@@ -263,14 +283,7 @@ def execute_chat_stream(
             detail="question 不能为空",
         )
 
-    # 1. 保存用户输入
-    add_message(
-        "user",
-        question,
-        session_id=session_id,
-    )
-
-    # 2. 构造 Agent 初始状态
+    # 1. 构造 Agent 初始状态
     initial_state = build_initial_state(
         question,
         session_id,
@@ -278,27 +291,91 @@ def execute_chat_stream(
 
     def event_generator():
         final_state = None
+        streamed_answer = ""
+        persisted = False
+
+        # LangGraph 的同步迭代会阻塞当前生成器，用后台线程中转事件，
+        # 这样主生成器才能定期发送心跳，避免长任务被代理判定为空闲连接。
+        event_queue = queue.Queue()
+
+        def stream_worker():
+            try:
+                for mode, chunk in graph.stream(
+                    initial_state,
+                    config={
+                        "configurable": {
+                            "thread_id": thread_id,
+                            "stream_tokens": True,
+                        }
+                    },
+                    stream_mode=["custom", "values"],
+                ):
+                    event_queue.put(("chunk", mode, chunk))
+
+            except Exception as exc:
+                event_queue.put(("error", exc))
+
+            finally:
+                event_queue.put(("end", None, None))
+
+        def persist_partial():
+            """连接中断时保留已生成内容，避免用户看到的内容刷新后丢失。"""
+
+            nonlocal persisted
+
+            if persisted or not streamed_answer.strip():
+                return False
+
+            # 会话在生成期间被删除时不再写回，避免产生僵尸会话
+            if not session_exists(session_id):
+                return False
+
+            insert_chat_turn(
+                session_id,
+                question,
+                streamed_answer.strip(),
+            )
+            persisted = True
+
+            return True
+
+        worker = threading.Thread(
+            target=stream_worker,
+            daemon=True,
+        )
+        worker.start()
 
         try:
-            # 3. 启动 LangGraph 流式执行
-            graph_stream = graph.stream(
-                initial_state,
-                config={
-                    "configurable": {
-                        "thread_id": thread_id,
-                        "stream_tokens": True,
-                    }
-                },
-                stream_mode=["custom", "values"],
-            )
+            # 2. 持续读取事件，空闲超过 15 秒时发送 SSE 注释行作为心跳
+            while True:
+                try:
+                    item = event_queue.get(timeout=15)
 
-            # 4. 监听不同类型的流式事件
-            for mode, chunk in graph_stream:
+                except queue.Empty:
+                    yield ": ping\n\n"
+                    continue
 
-                # Custom Stream：模型生成的 token、reset 等事件
+                kind = item[0]
+
+                if kind == "end":
+                    break
+
+                if kind == "error":
+                    raise item[1]
+
+                _, mode, chunk = item
+
+                # Custom Stream：模型 token、reset、阶段提示等事件
                 if mode == "custom":
 
                     if isinstance(chunk, dict):
+                        if chunk.get("type") == "token":
+                            streamed_answer += (
+                                chunk.get("content") or ""
+                            )
+                        elif chunk.get("type") == "reset":
+                            streamed_answer = ""
+
                         yield format_sse(chunk)
 
                 # Values Stream：获取 LangGraph 最新状态
@@ -306,7 +383,7 @@ def execute_chat_stream(
 
                     final_state = chunk
 
-            # 5. 检查最终执行状态
+            # 3. 检查最终执行状态
             if final_state is None:
                 yield format_sse({
                     "type": "error",
@@ -323,7 +400,7 @@ def execute_chat_stream(
                 })
                 return
 
-            # 6. 获取最终回答
+            # 4. 获取最终回答
             answer = final_state.get("answer")
 
             if not answer:
@@ -334,14 +411,16 @@ def execute_chat_stream(
                 })
                 return
 
-            # 7. 保存完整 AI 回答
-            add_message(
-                "assistant",
-                answer,
-                session_id=session_id,
-            )
+            # 5. 成功后才写入完整一轮对话
+            if session_exists(session_id):
+                insert_chat_turn(
+                    session_id,
+                    question,
+                    answer,
+                )
+                persisted = True
 
-            # 8. 通知前端生成完成
+            # 6. 通知前端生成完成
             yield format_sse({
                 "type": "done",
                 "answer": answer,
@@ -351,11 +430,12 @@ def execute_chat_stream(
             })
 
         except GeneratorExit:
-            # 客户端断开连接时，停止流式生成
+            # 客户端断开连接时，保留已生成的部分回答
             logger.info(
                 "客户端断开流式连接，session_id=%s",
                 session_id,
             )
+            persist_partial()
             raise
 
         except Exception:
@@ -364,9 +444,12 @@ def execute_chat_stream(
                 session_id,
             )
 
+            saved_partial = persist_partial()
+
             yield format_sse({
                 "type": "error",
                 "message": "AI 助手执行失败，请检查服务端日志。",
+                "partial": saved_partial,
             })
 
     return StreamingResponse(
@@ -595,9 +678,12 @@ def chat_stream_in_session(
 # 旧版聊天接口：兼容保留
 # ============================
 
-@app.post("/chat")
+@app.post("/chat", deprecated=True)
 def chat(request: ChatRequest):
-    """兼容原来的单会话聊天接口。"""
+    """兼容原来的单会话聊天接口（已废弃，请使用 /sessions/{id}/chat）。"""
+
+    if not session_exists("default"):
+        create_session("default")
 
     return execute_chat(
         question=request.question,

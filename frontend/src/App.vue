@@ -38,6 +38,9 @@ const editingTitle = ref('')
 const isLoading = ref(false)
 const isSending = ref(false)
 
+// 当前流式请求的取消控制器
+let activeAbortController = null
+
 // 后端连接状态：null=检测中，true=已连接，false=连接失败
 const backendConnected = ref(null)
 
@@ -180,10 +183,24 @@ async function scrollToBottom(
   container.scrollTop = container.scrollHeight
 }
 
-// 会话列表：置顶会话排在前面
+// 会话列表：置顶优先，同组内按最近活跃时间倒序
 const sortedSessions = computed(() => {
+  function timeValue(value) {
+    const timestamp = Date.parse(value || '')
+    return Number.isNaN(timestamp) ? 0 : timestamp
+  }
+
   return [...sessions.value].sort((a, b) => {
-    return Number(b.pinned) - Number(a.pinned)
+    const pinnedDiff = Number(b.pinned) - Number(a.pinned)
+
+    if (pinnedDiff !== 0) {
+      return pinnedDiff
+    }
+
+    return (
+      timeValue(b.updatedAt || b.createdAt) -
+      timeValue(a.updatedAt || a.createdAt)
+    )
   })
 })
 
@@ -374,9 +391,9 @@ async function loadSessions() {
 
     sessions.value = remoteSessions.map(formatSession)
 
-    // 如果数据库中没有会话，自动创建一个
+    // 数据库中没有会话时展示空态，由用户主动新建
     if (sessions.value.length === 0) {
-      await createSession()
+      activeSessionId.value = null
       return
     }
 
@@ -409,6 +426,38 @@ onMounted(() => {
   loadSessions()
 })
 
+// 会话操作失败：区分连接失败、会话不存在和服务端错误
+function getSessionActionFailure(error) {
+  if (!error?.response) {
+    return {
+      message: '无法连接后端服务，请检查 FastAPI 是否正常运行。',
+      offline: true
+    }
+  }
+
+  const status = error.response.status
+  const detail = error.response.data?.detail
+  const detailMessage =
+    typeof detail === 'string' ? detail : detail?.message
+
+  if (status === 404) {
+    return {
+      message: detailMessage || '会话不存在，可能已被删除。',
+      missing: true
+    }
+  }
+
+  if (status >= 500) {
+    return {
+      message: detailMessage || `后端服务异常（HTTP ${status}）。`
+    }
+  }
+
+  return {
+    message: detailMessage || `请求失败（HTTP ${status}）。`
+  }
+}
+
 // 新建会话
 async function createSession() {
   try {
@@ -427,10 +476,10 @@ async function createSession() {
   } catch (error) {
     console.error('创建会话失败：', error)
 
-    // 后端请求失败，更新连接状态
-    backendConnected.value = false
+    const failure = getSessionActionFailure(error)
+    backendConnected.value = !failure.offline
 
-    alert('后端连接失败，暂时无法创建新会话。请检查 FastAPI 服务。')
+    alert(failure.message)
   }
 }
 
@@ -471,17 +520,35 @@ async function deleteSession(sessionId) {
         activeSessionId.value = sessions.value[0].id
         await scrollToBottom(sessions.value[0].id, true)
       } else {
-        await createSession()
+        activeSessionId.value = null
       }
     }
 
   } catch (error) {
     console.error('删除会话失败：', error)
 
-    // 后端请求失败，更新连接状态
-    backendConnected.value = false
+    const failure = getSessionActionFailure(error)
+    backendConnected.value = !failure.offline
 
-    alert('后端连接失败，暂时无法删除会话。请检查 FastAPI 服务。')
+    // 会话已经不存在时，按删除成功处理，保持本地列表一致
+    if (failure.missing) {
+      const index = sessions.value.findIndex(
+        session => session.id === sessionId
+      )
+
+      if (index !== -1) {
+        sessions.value.splice(index, 1)
+      }
+
+      if (activeSessionId.value === sessionId) {
+        activeSessionId.value =
+          sessions.value.length > 0 ? sessions.value[0].id : null
+      }
+
+      return
+    }
+
+    alert(failure.message)
   }
 }
 
@@ -524,10 +591,15 @@ async function saveRename(session) {
   } catch (error) {
     console.error('保存会话标题失败：', error)
 
-    // 后端请求失败，更新连接状态
-    backendConnected.value = false
+    const failure = getSessionActionFailure(error)
+    backendConnected.value = !failure.offline
 
-    alert('后端连接失败，暂时无法保存会话标题。请检查 FastAPI 服务。')
+    if (failure.missing) {
+      await loadSessions()
+      return
+    }
+
+    alert(failure.message)
   }
 }
 
@@ -559,16 +631,24 @@ async function togglePin(session) {
   } catch (error) {
     console.error('更新会话置顶状态失败：', error)
 
-    // 后端请求失败，更新连接状态
-    backendConnected.value = false
+    const failure = getSessionActionFailure(error)
+    backendConnected.value = !failure.offline
 
-    alert('后端连接失败，暂时无法保存置顶状态。请检查 FastAPI 服务。')
+    if (failure.missing) {
+      await loadSessions()
+      return
+    }
+
+    alert(failure.message)
   }
 }
 
 // ============================
 // 流式发送消息
 // ============================
+
+// 流式请求的最长等待时间（与 axios 实例保持一致）
+const STREAM_TIMEOUT = 300000
 
 async function sendMessage() {
   const content = inputMessage.value.trim()
@@ -579,28 +659,32 @@ async function sendMessage() {
 
   const currentSession = activeSession.value
 
+  // 重发前清除上一次失败的消息，避免同一条提问在界面上重复出现
+  currentSession.messages = currentSession.messages.filter(
+    message => !message.failed
+  )
+
   // 判断是否为第一条用户消息
   const isFirstMessage = currentSession.messages.length === 0
 
-  // 添加用户消息
-  currentSession.messages.push({
+  const userMessage = {
     id: `${Date.now()}-user`,
     role: 'user',
     content,
-    streaming: false
-  })
+    streaming: false,
+    failed: false
+  }
 
-  // 创建一条空的 AI 消息
-  currentSession.messages.push({
+  const assistantMessage = {
     id: `${Date.now()}-assistant`,
     role: 'assistant',
     content: '',
-    streaming: true
-  })
+    streaming: true,
+    failed: false,
+    statusText: ''
+  }
 
-  // 获取 AI 消息对象
-  const assistantMessage =
-    currentSession.messages[currentSession.messages.length - 1]
+  currentSession.messages.push(userMessage, assistantMessage)
 
   // 如果是第一条消息，自动生成并保存会话标题
   if (isFirstMessage) {
@@ -625,6 +709,17 @@ async function sendMessage() {
 
   await scrollToBottom(currentSession.id, true)
 
+  const controller = new AbortController()
+
+  activeAbortController = controller
+
+  let abortReason = null
+
+  const timeoutId = window.setTimeout(() => {
+    abortReason = 'timeout'
+    controller.abort()
+  }, STREAM_TIMEOUT)
+
   try {
     let doneReceived = false
 
@@ -638,19 +733,27 @@ async function sendMessage() {
 
         // 1. 收到 token：追加文本
         if (event.type === 'token') {
+          assistantMessage.statusText = ''
           assistantMessage.content += event.content || ''
 
           await scrollToBottom(currentSession.id)
         }
 
-        // 2. 收到 reset：清空当前回答
+        // 2. 收到阶段提示：展示当前执行阶段
+        else if (event.type === 'stage') {
+          assistantMessage.statusText = event.message || ''
+
+          await scrollToBottom(currentSession.id)
+        }
+
+        // 3. 收到 reset：清空当前回答
         else if (event.type === 'reset') {
           assistantMessage.content = ''
 
           await scrollToBottom(currentSession.id)
         }
 
-        // 3. 收到 done：使用最终完整回答
+        // 4. 收到 done：使用最终完整回答
         else if (event.type === 'done') {
           doneReceived = true
 
@@ -658,22 +761,33 @@ async function sendMessage() {
             event.answer || assistantMessage.content
 
           assistantMessage.streaming = false
+          assistantMessage.statusText = ''
 
           // 后端正常完成回答
           backendConnected.value = true
+
+          // 更新最近活跃时间，列表可按活跃顺序重排
+          currentSession.updatedAt = new Date().toISOString()
 
           console.log('AI 流式回答完成：', event.source)
 
           await scrollToBottom(currentSession.id)
         }
 
-        // 4. 收到 error：抛出异常
+        // 5. 收到 error：抛出异常
         else if (event.type === 'error') {
-          throw new Error(
+          const streamError = new Error(
             event.message || 'AI 助手执行失败。'
           )
+
+          // 后端是否已把已生成内容保存为对话记录
+          streamError.partial = Boolean(event.partial)
+
+          throw streamError
         }
-      }
+      },
+
+      controller.signal
     )
 
     // SSE 结束但没有收到 done，说明响应不完整
@@ -691,11 +805,19 @@ async function sendMessage() {
   } catch (error) {
     console.error('流式发送消息失败：', error)
 
+    const hadContentBeforeError = Boolean(assistantMessage.content)
+
     assistantMessage.streaming = false
+    assistantMessage.statusText = ''
 
     if (error.name === 'AbortError') {
-      // 用户主动停止生成
-      assistantMessage.content += '\n\n> 已停止生成。'
+      const reason = abortReason === 'timeout'
+        ? '请求超时（5 分钟），已停止生成。'
+        : '已停止生成。'
+
+      assistantMessage.content = assistantMessage.content
+        ? `${assistantMessage.content}\n\n> ${reason}`
+        : `> ${reason}`
 
     } else {
       // 网络连接错误
@@ -709,12 +831,40 @@ async function sendMessage() {
           : '消息发送失败：' + error.message
     }
 
+    // 后端已保存部分回答时保留这条记录，否则标记失败供重发时清理
+    const partialPersisted =
+      error.partial === true ||
+      (error.name === 'AbortError' && hadContentBeforeError)
+
+    if (!partialPersisted) {
+      userMessage.failed = true
+      assistantMessage.failed = true
+
+      // 失败后恢复用户输入，方便直接重试
+      if (!inputMessage.value) {
+        inputMessage.value = content
+      }
+    }
+
     await highlightCode()
     await scrollToBottom(currentSession.id)
 
   } finally {
+    window.clearTimeout(timeoutId)
+
+    if (activeAbortController === controller) {
+      activeAbortController = null
+    }
+
     // 无论成功还是失败，都恢复发送状态
     isSending.value = false
+  }
+}
+
+// 用户主动停止生成
+function stopGeneration() {
+  if (activeAbortController) {
+    activeAbortController.abort()
   }
 }
 </script>
@@ -746,6 +896,13 @@ async function sendMessage() {
 
         <p v-if="isLoading">
           正在加载会话...
+        </p>
+
+        <p
+          v-else-if="sessions.length === 0"
+          class="session-search-empty"
+        >
+          还没有会话，点击上方「新建会话」开始。
         </p>
 
         <p
@@ -848,8 +1005,16 @@ async function sendMessage() {
           v-if="messages.length === 0"
           class="welcome-message"
         >
-          <h1>有什么可以帮你？</h1>
-          <p>开始一段新的学习对话吧。</p>
+          <h1>
+            {{ sessions.length === 0 ? '还没有会话' : '有什么可以帮你？' }}
+          </h1>
+          <p>
+            {{
+              sessions.length === 0
+                ? '请先在左侧新建一个会话。'
+                : '开始一段新的学习对话吧。'
+            }}
+          </p>
         </div>
 
         <div
@@ -889,7 +1054,7 @@ async function sendMessage() {
                 v-else-if="message.streaming"
                 class="assistant-message thinking-indicator"
               >
-                AI 正在思考中...
+                {{ message.statusText || 'AI 正在思考中...' }}
               </div>
 
               <span
@@ -917,16 +1082,31 @@ async function sendMessage() {
           <input
             v-model="inputMessage"
             type="text"
-            placeholder="输入你的问题..."
+            placeholder="输入你的问题（最多 1000 字）..."
+            maxlength="1000"
             :disabled="isSending"
             @keyup.enter="sendMessage"
           />
 
+          <span class="input-counter">
+            {{ inputMessage.length }}/1000
+          </span>
+
           <button
-            :disabled="isSending || !inputMessage.trim()"
+            v-if="!isSending"
+            :disabled="!inputMessage.trim()"
             @click="sendMessage"
           >
-            {{ isSending ? '生成中...' : '发送' }}
+            发送
+          </button>
+
+          <button
+            v-else
+            type="button"
+            class="stop-button"
+            @click="stopGeneration"
+          >
+            停止生成
           </button>
 
         </div>
@@ -936,6 +1116,7 @@ async function sendMessage() {
   </div>
 </template>
 
+<style scoped>
 /* 后端连接异常提示 */
 .backend-warning {
   padding: 10px 16px;
@@ -950,7 +1131,6 @@ async function sendMessage() {
   margin-right: 6px;
 }
 
-<style scoped>
 /* 会话搜索框 */
 .session-search-input {
   box-sizing: border-box;
@@ -1212,5 +1392,29 @@ async function sendMessage() {
 .answer-copy-button:hover {
   opacity: 1;
   background: rgba(128, 128, 128, 0.12);
+}
+
+/* 输入字数提示 */
+.input-counter {
+  align-self: center;
+  margin-right: 10px;
+  color: #9aa0a6;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 停止生成按钮 */
+.stop-button {
+  background: #dc2626;
+}
+
+.stop-button:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+@media (max-width: 640px) {
+  .input-counter {
+    display: none;
+  }
 }
 </style>

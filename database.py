@@ -272,6 +272,44 @@ def insert_message(session_id, role, content):
         )
 
 
+def insert_chat_turn(session_id, user_content, assistant_content):
+    """
+    在一个事务中写入一轮完整对话（用户消息 + AI 回答）。
+
+    只有 AI 成功生成回答后才调用，避免失败请求在历史中留下
+    未回答的孤立用户消息。
+    """
+
+    now = get_current_time()
+
+    with get_connection() as conn:
+
+        conn.executemany(
+            """
+            INSERT INTO messages (
+                session_id,
+                role,
+                content,
+                created_at
+            )
+            VALUES (?, ?, ?, ?)
+            """,
+            [
+                (session_id, "user", user_content, now),
+                (session_id, "assistant", assistant_content, now),
+            ],
+        )
+
+        conn.execute(
+            """
+            UPDATE sessions
+            SET updated_at = ?
+            WHERE session_id = ?
+            """,
+            (now, session_id),
+        )
+
+
 def get_message_records(session_id):
     """获取指定会话的全部消息。"""
 

@@ -254,7 +254,9 @@ def error_recovery_router(state):
 
     # 保留原有全局重试机制
     if not can_retry(state):
-        if error_stage == "brain":
+        # Brain / Executor 重试耗尽后仍尝试生成兜底回答，
+        # 避免直接结束导致前端只收到泛化的空答案错误。
+        if error_stage in {"brain", "executor"}:
             return "final_summary"
 
         return "end"
