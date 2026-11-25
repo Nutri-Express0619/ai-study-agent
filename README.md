@@ -2,11 +2,11 @@
 
 基于本地大语言模型 **Ollama** 构建的个人 AI 学习助手，集成长期记忆、RAG 知识库、Tool Calling、LangGraph、MCP 和 FastAPI，并通过 Docker 实现容器化运行。
 
-项目以 Python 为主要开发语言，采用循序渐进的工程实践方式，从基础 LLM 调用逐步构建具备任务规划、工具执行、知识检索和记忆管理能力的 AI Agent。
+项目以 Python 为主要开发语言，通过循序渐进的工程实践，从基础 LLM 调用逐步构建具备任务规划、工具执行、知识检索和记忆管理能力的 AI Agent。
 
 ## 1. 项目目标
 
-本项目旨在构建一个可持续扩展的 AI 学习助手，重点实践 AI 应用开发中的核心技术。
+本项目旨在构建一个可持续扩展的 AI 学习助手，重点实践 AI 应用开发中的核心技术：
 
 - 掌握大语言模型 API 调用与 Prompt 设计。
 - 实现短期对话记忆和长期用户记忆。
@@ -16,59 +16,72 @@
 - 使用 MCP 接入标准化工具与外部能力。
 - 使用 FastAPI 提供 HTTP 接口。
 - 使用 Docker 实现容器化部署。
+- 实践自动化测试、异常处理、日志管理和工程化优化。
 - 为后续前端开发、GitHub 展示和简历项目包装打下基础。
 
 ## 2. 技术栈
 
-| 技术 | 主要用途 |
-|---|---|
-| Python | 核心开发语言 |
-| Ollama | 本地大模型服务 |
-| Qwen2 7B | 对话、推理和工具决策 |
-| nomic-embed-text | 文本向量化 |
-| Requests / HTTP API | 与模型服务通信 |
-| JSON | 长期记忆持久化 |
-| ChromaDB | 向量数据库 |
-| RAG | 外部知识检索与增强生成 |
-| Tool Calling | 根据任务选择并调用工具 |
-| LangGraph | Agent 状态图与流程控制 |
-| MCP | 标准化工具发现与调用 |
-| FastAPI | HTTP API 服务 |
-| Uvicorn | ASGI 服务运行 |
-| Docker | 应用容器化 |
-| Docker Compose | 容器配置与生命周期管理 |
+| 技术                  | 主要用途             |
+| ------------------- | ---------------- |
+| Python 3.12         | 核心开发语言           |
+| Ollama              | 本地大模型服务          |
+| Qwen2 7B            | 对话、推理和工具决策       |
+| nomic-embed-text    | 文本向量化            |
+| PyTorch             | 深度学习推理           |
+| FlagEmbedding       | Reranker 模型加载与推理 |
+| BGE Reranker Base   | 检索结果相关性重排        |
+| Requests / HTTP API | 与模型服务通信          |
+| JSON                | 长期记忆持久化          |
+| ChromaDB            | 向量数据库            |
+| RAG                 | 外部知识检索与增强生成      |
+| Tool Calling        | 根据任务选择并调用工具      |
+| LangGraph           | Agent 状态图与流程控制   |
+| MCP                 | 标准化工具发现与调用       |
+| FastAPI             | HTTP API 服务      |
+| Uvicorn             | ASGI 服务运行        |
+| pytest              | 自动化测试            |
+| Docker              | 应用容器化            |
+| Docker Compose      | 容器编排配置           |
 
 ## 3. 学习路线与总体进度
 
 ```text
 Python 基础
     ↓
-LLM API 调用                         ✅
+LLM API 调用                       ✅
     ↓
-短期 Memory / 长期 Memory            ✅
+短期 Memory / 长期 Memory          ✅
     ↓
-System Prompt                       ✅
+System Prompt                      ✅
     ↓
-Tool Calling                        ✅
+Tool Calling                       ✅
     ↓
-RAG 知识库                           ✅
+RAG 知识库                          ✅
     ↓
-Agent 基础架构                       ✅
+Agent 基础架构                      ✅
     ↓
-LangGraph 状态图                     ✅
+LangGraph 状态图                    ✅
     ↓
-MCP 工具集成                         ✅
+MCP 工具集成                        ✅
     ↓
-Planner 多步骤任务规划                ✅
+Planner 多步骤任务规划               ✅
     ↓
-FastAPI 服务化                       ✅
+FastAPI 服务化                      ✅
     ↓
-Docker 容器化运行                     ✅
+Docker 容器化与功能验证               ✅
     ↓
-工程化完善 / 前端 / GitHub 项目包装   🔄
+工程化完善                          🔄
+    ↓
+前端开发                            🔜
+    ↓
+GitHub 项目包装与求职准备             🔜
 ```
 
-> 当前进度说明：以上状态依据目前已经完成的开发和测试记录整理。部分高级工程能力仍需要进一步测试和完善，不能仅凭基础功能运行成功就认定全部达到生产环境要求。
+**当前进度说明：**
+
+核心 Agent 功能、RAG、MCP、FastAPI 和 Docker 容器运行已经完成基础实现与测试。近期重点完成了 RAG 检索质量优化、Reranker 集成、测试结构整理、依赖管理和整改后的 Docker 回归验证。
+
+项目仍有进一步完善空间，目前不以生产环境就绪为目标。
 
 ---
 
@@ -105,7 +118,7 @@ Ollama API
 
 ### 核心理解
 
-大语言模型并不是直接接收 Python 变量，而是通过 API 接收请求，再返回结构化响应。应用程序负责请求构造、参数配置和结果处理。
+大语言模型通过 API 接收请求并返回结构化响应。应用程序负责请求构造、参数配置和结果处理。
 
 ---
 
@@ -113,32 +126,32 @@ Ollama API
 
 ### 5.1 短期记忆
 
-#### 学习内容
+**学习内容**
 
 - LLM 的无状态特性。
 - `system`、`user` 和 `assistant` 消息角色。
 - 多轮对话上下文管理。
 
-#### 已实现能力
+**已实现能力**
 
 - 保存聊天历史。
 - 进行多轮对话。
 - 将历史消息重新传递给模型。
 
-#### 核心原理
+**核心原理**
 
 短期记忆主要依靠保存对话历史，并在后续请求中提供相关上下文。
 
 ### 5.2 长期记忆
 
-#### 学习内容
+**学习内容**
 
 - 长期用户信息提取。
 - Memory Extractor 设计。
 - 用户画像管理。
 - JSON 文件持久化。
 
-#### 已实现能力
+**已实现能力**
 
 - 新增记忆。
 - 更新记忆。
@@ -146,16 +159,7 @@ Ollama API
 - 查询用户记忆。
 - 将用户偏好、兴趣和学习目标保存在本地文件中。
 
-#### 存储方式
-
-```text
-storage/
-├── __init__.py
-├── manager.py
-└── user_memory.json
-```
-
-#### 核心流程
+**核心流程**
 
 ```text
 用户消息
@@ -169,9 +173,9 @@ Memory Save
 JSON 文件持久化
 ```
 
-### 核心理解
+**核心理解**
 
-短期记忆关注当前对话上下文，长期记忆关注跨对话保留的用户信息。二者需要通过 Agent 流程协同使用。
+短期记忆关注当前对话上下文，长期记忆关注跨对话保留的用户信息。二者通过 Agent 流程协同使用。
 
 ---
 
@@ -193,7 +197,7 @@ JSON 文件持久化
 
 ### 核心理解
 
-System Prompt 用于引导模型遵循指定的行为规则，但它不能保证模型始终正确，也不能代替程序层面的校验。
+System Prompt 用于引导模型遵循指定的行为规则，但不能保证模型始终正确，也不能代替程序层面的校验。
 
 ---
 
@@ -210,7 +214,7 @@ System Prompt 用于引导模型遵循指定的行为规则，但它不能保证
 
 - `calculator`：计算工具。
 
-项目后续还通过 MCP 接入了其他工具能力，详见 MCP 章节。
+项目后续还通过 MCP 接入了其他工具能力。
 
 ### 工具调用流程
 
@@ -236,7 +240,7 @@ LLM 负责理解需求、选择工具和生成参数；程序负责执行真实�
 
 ---
 
-## 8. Phase 5：RAG 知识库 ✅
+## 8. Phase 5：RAG 知识库与检索优化 ✅
 
 ### 学习内容
 
@@ -245,6 +249,7 @@ LLM 负责理解需求、选择工具和生成参数；程序负责执行真实�
 - Embedding 向量化。
 - ChromaDB 持久化存储。
 - Retriever 检索。
+- Reranker 相关性重排。
 - 基于检索结果生成回答。
 
 ### 已实现组件
@@ -255,15 +260,19 @@ rag/
 ├── splitter.py
 ├── embedding.py
 ├── vectorstore.py
+├── hash_utils.py
 ├── ingest.py
 ├── retriever.py
+├── reranker.py
+├── service.py
 ├── rag_chain.py
-└── test_vectorstore.py
+├── rebuild_document.py
+└── evaluate_reranker.py
 ```
 
 ### RAG 工作流程
 
-#### 离线建库
+**离线建库**
 
 ```text
 PDF 文档
@@ -277,16 +286,20 @@ Embedding 向量化
 ChromaDB 持久化存储
 ```
 
-#### 在线问答
+**在线检索与问答**
 
 ```text
 用户问题
    ↓
 问题向量化
    ↓
-向量数据库检索
+ChromaDB 向量召回
    ↓
-获取相关文本片段
+获取候选文本片段
+   ↓
+Reranker 相关性重排
+   ↓
+选取排名靠前的结果
    ↓
 构造上下文 Prompt
    ↓
@@ -298,30 +311,42 @@ LLM 生成回答
 - PDF 知识库。
 - 文本切分。
 - 文本向量化。
-- 持久化向量数据库。
-- 知识库检索。
+- ChromaDB 持久化。
+- PDF 内容增量更新。
+- PDF 内容变化检测。
+- 结构化检索结果。
+- 向量召回与 Reranker 重排。
 - RAG 问答链路。
+- 统一 RAG 检索服务。
 - 通过 MCP 工具调用知识库检索能力。
 
-### 数据存储
+### Reranker 检索优化
 
-```text
-chroma_db/
-└── ChromaDB 持久化数据
+项目使用 `FlagEmbedding` 加载 BGE Reranker Base 模型。
+
+Reranker 的作用是对向量数据库召回的候选文本进行相关性评分，再按照评分重新排序，从而提高最终交给 LLM 的上下文质量。
+
+当前检索流程：
+
+1. ChromaDB 召回最多 20 个候选结果。
+2. Reranker 对问题与候选文本进行相关性评分。
+3. 根据重排结果返回 `top_k` 条文本。
+
+已完成 Reranker 效果测试，并在 Docker GPU 环境中验证模型加载和推理。
+
+### 统一 RAG 服务
+
+项目通过 `rag/service.py` 提供统一检索入口：
+
+```python
+retrieve_knowledge(query, top_k=5)
 ```
 
-### 后续优化方向
-
-- 检索相关性与距离度量校准。
-- 相似度阈值和检索质量评估。
-- 无相关结果时的处理。
-- 降低知识库外内容带来的幻觉。
-- 文档增量更新。
-- 检索结果与最终回答的可追溯性。
+Agent、MCP 和其他调用方通过统一服务使用知识库，避免各自重复实现检索逻辑。
 
 ### 核心理解
 
-RAG 通过检索外部资料，为 LLM 提供与当前问题有关的上下文。最终答案的质量取决于检索质量、上下文完整性以及模型是否忠实使用检索结果。
+RAG 通过检索外部资料，为 LLM 提供与当前问题有关的上下文。Reranker 进一步优化候选资料的排序，但最终答案质量仍取决于检索质量、上下文完整性以及模型对资料的使用情况。
 
 ---
 
@@ -388,9 +413,7 @@ Agent 不只是接收问题并生成回答，而是可以根据目标选择行�
 - Checkpoint。
 - 状态路由和节点协作。
 
-### 已实现组件
-
-#### State
+### State
 
 使用 `TypedDict` 管理 Agent 状态，包括：
 
@@ -414,9 +437,9 @@ Agent 不只是接收问题并生成回答，而是可以根据目标选择行�
 
 具体字段以项目当前 `agent/state.py` 为准。
 
-#### Node
+### Node
 
-已实现或接入的节点包括：
+主要节点包括：
 
 - `memory_extractor_node`
 - `memory_save_node`
@@ -427,52 +450,22 @@ Agent 不只是接收问题并生成回答，而是可以根据目标选择行�
 - `plan_step_judge_node`
 - `error_handler_node`
 
-部分节点的职责和调用关系可能随代码迭代继续调整。
-
-#### Router
+### Router
 
 - Memory Router：判断是否需要保存新记忆。
 - Agent Router：根据当前行动决定下一步执行节点。
 - 计划推进路由：根据任务执行状态判断是否进入下一步。
-- 错误处理相关路由：配合异常状态和重试逻辑。
+- 错误处理路由：配合异常状态和重试逻辑。
 
-#### Checkpoint
+### Checkpoint
 
 使用 `MemorySaver` 保存图执行过程中的状态，并支持基于 Thread 的状态管理和流程恢复。
 
 需要注意，内存型 Checkpoint 不等同于跨进程的永久持久化存储。
 
-### 当前 Graph 的主要流程
+### 核心理解
 
-```text
-START
-  ↓
-Memory Extractor
-  ↓
-Memory Router
-  ├── 需要保存 → Memory Save
-  └── 无需保存 ─────┐
-                    ↓
-                  Planner
-                    ↓
-                   Brain
-                    ↓
-                  Router
-                    ↓
-                  Executor
-                    ↓
-               观察执行结果
-                    ↓
-               计划进度判断
-                    ↓
-          继续执行 / 下一计划步骤
-                    ↓
-             最终答案或结束
-                    ↓
-                   END
-```
-
-该图为逻辑示意，具体边连接以 `agent/graph.py` 和 `agent/router.py` 中的实际实现为准。
+LangGraph 将 Agent 的执行过程组织成状态图，通过节点和路由管理复杂任务的执行流程。
 
 ---
 
@@ -491,9 +484,8 @@ Memory Router
 
 ```text
 mcp_demo/
-├── mcp_server.py
-├── mcp_test.py
-└── mcp_agent_demo.py
+├── mcp_agent_demo.py
+└── mcp_server.py（以当前仓库实际文件为准）
 ```
 
 ### 已接入工具
@@ -503,7 +495,7 @@ mcp_demo/
 - `search_notes`：笔记检索。
 - `search_knowledge_base`：RAG 知识库检索。
 
-这些工具的具体数据来源和可用性以当前 Server 实现为准；演示工具不应被当作真实实时服务的保证。
+工具的具体数据来源和可用性以当前 Server 实现为准；演示工具不应被当作真实实时服务的保证。
 
 ### 工具发现与调用流程
 
@@ -527,8 +519,8 @@ MCP Server 执行工具
 
 ### 已验证内容
 
-- MCP Server 启动。
-- MCP Client 连接与工具发现。
+- MCP Server 启动与 Client 连接。
+- 工具发现。
 - 加法工具调用。
 - 天气演示工具调用。
 - RAG 知识库检索工具调用。
@@ -536,7 +528,7 @@ MCP Server 执行工具
 
 ### 核心理解
 
-MCP 提供了标准化的上下文和工具交互方式，使应用可以通过统一协议发现并调用外部能力，而不必为每个工具都设计完全独立的通信机制。
+MCP 提供标准化的上下文和工具交互方式，使应用可以通过统一协议发现与调用外部能力。
 
 ---
 
@@ -564,43 +556,98 @@ MCP 提供了标准化的上下文和工具交互方式，使应用可以通过�
 
 > 请先查询知识库中关于 RAG 的资料，再根据查询结果总结 RAG 的工作原理。
 
-Planner 将任务拆分为多个步骤，Agent 随后逐步执行任务，并在计划步骤完成后推进到后续步骤，最终输出 RAG 工作原理的总结。
-
-测试同时暴露了可继续优化的方向：不同计划步骤的检索结果不一定都足够相关，步骤完成也需要更严格的结果校验。
+Planner 将任务拆分为多个步骤，Agent 逐步执行任务，并在计划步骤完成后推进到后续步骤，最终输出 RAG 工作原理的总结。
 
 ### 核心理解
 
-Planner 负责把目标拆分为可执行任务，Agent 则负责执行这些任务、观察结果并推进整体流程。
+Planner 负责把目标拆分为可执行任务，Agent 负责执行任务、观察结果并推进整体流程。
 
-**需要区分：** 已经跑通多步骤规划，并不意味着计划质量、任务完成判定和所有异常场景都已经达到成熟水平。
+跑通多步骤规划不代表计划质量、任务完成判定和所有异常场景都已经达到成熟水平。
 
 ---
 
 ## 13. Phase 10：Agent 工程化优化 🔄
 
-### 已实现或已接入的能力
+### 已实现能力
 
-- 最大执行循环次数相关控制。
+- 最大执行循环次数控制。
 - 工具调用历史 `tool_history`。
 - 错误状态记录。
-- 重试次数相关控制。
+- 重试次数控制。
 - 错误处理节点。
 - Planner 与 Agent 执行流程结合。
 - 计划步骤推进。
 - 工具执行结果传递。
+- 统一 RAG 服务调用。
+- RAG 检索结果结构化。
+- Reranker 检索结果重排。
+
+### 工程化完善成果
+
+近期完成了以下工作：
+
+- 整理单元测试和集成测试结构。
+- 补齐项目依赖清单。
+- 验证主要模块的异常处理逻辑。
+- 验证 Planner 多步骤执行相关逻辑。
+- 完成 Reranker 功能测试。
+- 完成 Docker 环境下的核心功能回归验证。
+
+### 自动化测试
+
+测试目录：
+
+```text
+tests/
+├── unit/
+│   ├── test_error_recovery.py
+│   ├── test_fastapi_errors.py
+│   ├── test_llm.py
+│   ├── test_memory_save_recovery.py
+│   ├── test_planner.py
+│   ├── test_planner_flow.py
+│   └── test_planner_graph.py
+└── integration/
+    └── test_mcp.py
+```
+
+执行测试：
+
+```bash
+pytest -q
+```
+
+近期测试结果：
+
+```text
+45 passed
+```
+
+测试覆盖 LLM、Planner、错误恢复、FastAPI 错误处理、记忆保存恢复和 MCP 集成等内容。
+
+### 依赖管理
+
+项目使用：
+
+- `requirements.txt`：运行依赖。
+- `requirements-dev.txt`：开发和测试依赖。
+
+开发依赖通过以下方式安装：
+
+```bash
+pip install -r requirements-dev.txt
+```
 
 ### 后续优化方向
 
 - 统一异常类型与错误信息。
 - 完善工具失败后的恢复策略。
-- 验证重试次数和终止条件是否覆盖边界情况。
-- 避免同一工具被无意义地重复调用。
+- 验证重试次数和终止条件的边界情况。
+- 避免工具被无意义地重复调用。
 - 规范日志输出与调试开关。
-- 增加单元测试和端到端测试。
+- 增加更多自动化测试。
 - 改善检索相关性及计划步骤完成判定。
 - 统一 API 错误响应格式。
-
-这些内容中，部分已实现基础逻辑，部分仍需通过专门测试确认，不能一概视为已完成。
 
 ---
 
@@ -622,15 +669,13 @@ fastapi_app.py
 
 ### 已验证接口
 
-#### 健康检查
+**健康检查**
 
 ```http
 GET /
 ```
 
-已验证返回服务运行状态、项目名称等信息。
-
-#### Agent 问答
+**Agent 问答**
 
 ```http
 POST /chat
@@ -645,20 +690,33 @@ Content-Type: application/json
 }
 ```
 
-已验证 `/chat` 能够返回成功响应及 AI 回答。
+此外还提供会话管理相关接口：
+
+- `GET /sessions`
+- `POST /sessions`
+- `GET /sessions/{session_id}/messages`
+- `DELETE /sessions/{session_id}`
+- `POST /sessions/{session_id}/chat`
+
+具体请求和响应结构以 FastAPI OpenAPI 文档为准。
 
 ### 接口文档
 
-本地服务运行时，可以通过以下地址访问 Swagger UI：
+服务启动后访问：
 
 ```text
 http://localhost:8000/docs
 ```
 
+OpenAPI JSON：
+
+```text
+http://localhost:8000/openapi.json
+```
+
 ### 后续优化方向
 
 - 请求与响应模型规范化。
-- 参数校验。
 - 统一异常处理。
 - 日志与请求追踪。
 - 超时和并发控制。
@@ -667,220 +725,350 @@ http://localhost:8000/docs
 
 ---
 
-## 15. Phase 12：Docker 容器化部署 ✅
+## 15. Phase 12：Docker 容器化部署与验证 ✅
 
 ### 学习内容
 
 - Docker 镜像构建。
 - Dockerfile 编写。
 - `.dockerignore` 配置。
-- Docker Compose 管理容器。
 - 环境变量注入。
-- 数据目录挂载。
+- 数据卷挂载。
 - 容器运行与日志排查。
+- NVIDIA Container Toolkit。
+- Docker GPU 推理。
 
 ### Docker 相关文件
 
 ```text
 ai-study-agent/
-├── Dockerfile  # 如果项目根目录不存在此文件，则不适用
 ├── .dockerignore
 ├── docker-compose.yml
 └── docker/
     └── Dockerfile
 ```
 
-项目实际使用的 Dockerfile 位于 `docker/Dockerfile`；上面的根目录 `Dockerfile` 仅用于说明不同项目可能采用的布局，不要求额外创建。
+实际使用的 Dockerfile 位于 `docker/Dockerfile`。
 
-### 已完成的部署配置
+### Docker 镜像构建
 
-- 使用 `python:3.12-slim` 作为基础镜像。
-- 安装 Python 项目依赖。
-- 将 Agent、RAG、MCP、Tools 和应用模块复制到镜像。
-- 使用 Uvicorn 启动 FastAPI。
-- 暴露容器端口 `8000`。
-- 通过 `.env` 注入运行配置。
-- 将 `chroma_db/` 和 `storage/` 挂载到容器。
-- 使用 Docker Compose 启动和管理服务。
+当前 Dockerfile 使用：
 
-### 构建镜像
+- `python:3.12-slim`。
+- GPU 版 PyTorch 2.7.1+cu128。
+- 项目运行依赖。
+- Agent、RAG、MCP、Tools 和 FastAPI 相关代码。
+
+构建命令：
 
 ```bash
-docker build -f docker/Dockerfile -t ai-study-agent .
+docker build -f docker/Dockerfile -t ai-study-agent:test .
 ```
 
-### 启动容器
+### GPU 环境验证
+
+本机使用 WSL2，安装并配置 NVIDIA Container Toolkit，使 Docker 容器能够访问 NVIDIA GPU。
+
+容器内验证结果：
+
+```text
+PyTorch: 2.7.1+cu128
+CUDA available: True
+GPU: NVIDIA GeForce RTX 2060
+```
+
+Reranker 模型也已在容器内成功加载，并完成 GPU 推理。
+
+### 启动测试容器
+
+本次实际使用独立测试容器，避免影响原有容器和数据：
 
 ```bash
-docker-compose up -d
+docker run -d \
+  --name ai-study-agent-test \
+  --gpus all \
+  --env-file .env \
+  -p 8001:8000 \
+  -v ${RERANKER_MODEL_PATH:-./models/bge-reranker-base}:/models/bge-reranker-base:ro \
+  -v ai-study-agent-test-chroma:/app/chroma_db \
+  -v ai-study-agent-test-storage:/app/storage \
+  ai-study-agent:test
 ```
 
-### 查看容器状态
+说明：
+
+- 宿主机 `8001` 映射到容器 `8000`。
+- `--gpus all` 允许容器访问 GPU。
+- Reranker 模型通过只读挂载提供。可通过 RERANKER_MODEL_PATH 指定宿主机模型目录，默认使用 ./models/bge-reranker-base。
+- ChromaDB 和 storage 使用独立 Docker 命名卷。
+- 测试数据与宿主机原始知识库隔离。
+
+上述模型路径是本次测试环境中的实际路径，其他机器部署时需要根据模型存放位置调整。
+
+### 容器状态与日志
+
+查看容器：
 
 ```bash
 docker ps
 ```
 
-### 查看日志
+查看日志：
 
 ```bash
-docker-compose logs --tail=100
+docker logs --tail 100 ai-study-agent-test
 ```
 
-持续查看日志：
+持续查看：
 
 ```bash
-docker-compose logs -f
+docker logs -f ai-study-agent-test
 ```
 
-### 重启服务
+### API 验证
+
+健康检查：
 
 ```bash
-docker-compose restart
+curl http://localhost:8001/
 ```
 
-### 停止并移除 Compose 创建的容器
+API 文档：
 
-```bash
-docker-compose down
+```text
+http://localhost:8001/docs
 ```
 
-注意：`docker-compose down` 会移除 Compose 创建的容器和网络，但普通绑定挂载的宿主机数据目录不会因此自动删除。
+OpenAPI：
+
+```text
+http://localhost:8001/openapi.json
+```
 
 ### 已完成的部署验证
 
-| 验证项目 | 结果 |
-|---|---|
-| Docker 镜像构建 | ✅ |
-| 容器启动 | ✅ |
-| FastAPI 服务运行 | ✅ |
-| `/` 健康检查接口 | ✅ |
-| `/chat` 问答接口 | ✅ |
-| 容器连接 Ollama | ✅ |
-| 容器内 RAG 检索 | ✅ |
-| 容器内长期记忆读取 | ✅ |
-| 容器重启后读取 RAG 数据 | ✅ |
-| 容器重启后读取长期记忆 | ✅ |
+| 验证项目            | 结果 |
+| --------------- | -- |
+| Docker 镜像构建     | ✅  |
+| 容器启动            | ✅  |
+| GPU 设备访问        | ✅  |
+| GPU 版 PyTorch   | ✅  |
+| Reranker 模型加载   | ✅  |
+| Reranker GPU 推理 | ✅  |
+| FastAPI 服务运行    | ✅  |
+| 健康检查接口          | ✅  |
+| API 路由文档        | ✅  |
+| 会话创建与问答         | ✅  |
+| Ollama API 连接   | ✅  |
+| ChromaDB 数据卷挂载  | ✅  |
+| 测试知识库数据复制       | ✅  |
+| 容器重启后读取 RAG 数据  | ✅  |
+| Planner 任务规划    | ✅  |
+| Agent 执行 RAG 检索 | ✅  |
+| Reranker 重排结果   | ✅  |
+| LLM 生成最终回答      | ✅  |
 
-### 当前部署架构
+### Docker 中的完整执行链路
 
 ```text
 用户 / 浏览器
       ↓
-FastAPI
+Docker 容器中的 FastAPI
       ↓
 LangGraph Agent
-      ├── Memory
-      ├── Planner
-      ├── RAG / ChromaDB
-      ├── Tool Calling
-      └── MCP
-              ↓
-          Ollama API
-              ↓
-        本地大语言模型
+      ↓
+Planner 任务规划
+      ↓
+Brain 决策
+      ↓
+Executor 执行
+      ↓
+RAG 统一检索服务
+      ↓
+ChromaDB 向量召回
+      ↓
+GPU Reranker 精排
+      ↓
+Ollama API
+      ↓
+本地大语言模型
+      ↓
+返回最终回答
 ```
 
-部署时，FastAPI、Agent 代码和 Python 依赖运行在 Docker 容器中；Ollama 运行在容器外部，并通过配置的 API 地址访问。
+本次通过容器日志确认了 Planner、Executor、RAG 检索服务、ChromaDB 和 Reranker 的完整执行过程。
 
-ChromaDB 和长期记忆文件通过宿主机目录挂载保存，容器重启后已验证能够读取原有数据。
+### 数据持久化说明
 
-### 需要继续确认的部署事项
+- ChromaDB 测试数据使用 Docker 命名卷保存。
+- 本次已将宿主机原有知识库数据复制到独立测试卷。
+- 容器重启后已验证能够继续读取知识库数据。
+- 会话数据当前采用内存管理，容器重启后会话需要重新创建。
+- 不应将内存型会话或 Checkpoint 描述为永久持久化存储。
 
-- 删除并重新创建容器后的数据保留测试。
-- 在另一台机器上复现部署。
-- Ollama 模型的安装与启动说明。
-- `.env` 示例文件与安全配置说明。
-- 服务启动失败时的排查步骤。
-- 生产环境中的认证、网络隔离和密钥管理。
+### Docker Compose 说明
+
+项目保留了 `docker-compose.yml`，但当前配置仍指向 `ai-study-agent:latest`，且尚未同步本次 GPU、Reranker 模型挂载和测试数据卷配置。
+
+因此，本次 Docker 验证以实际执行成功的 `docker build` 和 `docker run` 为准。Compose 配置的同步与独立验证仍属于后续完善事项。
+
+### 部署环境说明
+
+本次验证环境：
+
+- WSL2 Ubuntu。
+- Docker Engine。
+- NVIDIA Container Toolkit。
+- NVIDIA GeForce RTX 2060。
+- GPU 版 PyTorch。
+- 本地 Ollama 服务。
+
+本次完成的是容器化运行和核心功能验证，并不代表项目已经达到生产环境部署标准。
 
 ---
 
 ## 16. 项目目录结构
 
-以下为主要模块的逻辑结构，实际文件以仓库当前内容为准。
+项目主要目录和文件如下：
 
 ```text
 ai-study-agent/
 ├── agent/
+│   ├── __init__.py
 │   ├── brain.py
+│   ├── error_handler.py
 │   ├── executor.py
 │   ├── graph.py
 │   ├── logger.py
 │   ├── mcp_client.py
 │   ├── memory_extractor.py
 │   ├── nodes.py
+│   ├── planner.py
 │   ├── router.py
 │   └── state.py
 ├── rag/
-│   ├── loader.py
-│   ├── splitter.py
+│   ├── __init__.py
 │   ├── embedding.py
-│   ├── vectorstore.py
+│   ├── evaluate_reranker.py
+│   ├── hash_utils.py
 │   ├── ingest.py
+│   ├── loader.py
+│   ├── rag_chain.py
+│   ├── rebuild_document.py
+│   ├── reranker.py
 │   ├── retriever.py
-│   └── rag_chain.py
+│   ├── service.py
+│   ├── splitter.py
+│   └── vectorstore.py
 ├── mcp_demo/
-│   ├── mcp_server.py
-│   ├── mcp_test.py
-│   └── mcp_agent_demo.py
-├── storage/
-│   ├── manager.py
-│   └── user_memory.json
+│   ├── mcp_agent_demo.py
+│   └── mcp_server.py
 ├── tools/
-├── data/
-├── chroma_db/
+│   ├── calculator.py
+│   └── registry.py
+├── tests/
+│   ├── unit/
+│   └── integration/
+├── storage/
+│   └── __init__.py
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── App.vue
+│   │   ├── api.js
+│   │   ├── main.js
+│   │   └── style.css
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   └── vite.config.js
 ├── docker/
 │   └── Dockerfile
+├── config.py
+├── database.py
 ├── fastapi_app.py
 ├── llm.py
-├── memory.py
 ├── long_memory.py
-├── config.py
+├── main.py
+├── memory.py
 ├── requirements.txt
+├── requirements-dev.txt
 ├── .env.example
 ├── .dockerignore
+├── .gitignore
 ├── docker-compose.yml
 └── README.md
 ```
 
-说明：
+### 主要模块说明
 
-- `agent/`：Agent 决策、状态、路由、执行与流程编排。
-- `rag/`：知识库加载、切分、向量化、存储和检索。
-- `mcp_demo/`：MCP Server、Client 和测试代码。
-- `storage/`：长期记忆管理与持久化文件。
-- `data/`：原始学习资料。
-- `chroma_db/`：向量数据库持久化数据。
+- `agent/`：Agent 决策、状态管理、任务规划、执行、错误恢复与流程编排。
+- `rag/`：知识库加载、文本切分、向量化、检索、Reranker 重排与统一 RAG 服务。
+- `mcp_demo/`：MCP Server、Client 及工具集成演示。
+- `tools/`：工具注册与具体工具实现。
+- `tests/`：单元测试和集成测试。
+- `storage/`：记忆相关存储模块；个人记忆数据不纳入 Git。
+- `frontend/`：Vue 前端应用。
 - `docker/`：Docker 镜像构建配置。
-- `fastapi_app.py`：HTTP API 服务入口。
-- `config.py`：应用配置。
-- `.env.example`：环境变量模板，不存放真实密钥。
+- `database.py`：SQLite 数据库及会话持久化相关逻辑。
+- `fastapi_app.py`：FastAPI HTTP 服务入口。
+- `main.py`：命令行运行入口。
+- `config.py`：应用环境配置。
+- `.env.example`：环境变量配置模板，不包含真实密钥。
+
+### 本地运行数据说明
+
+以下目录和文件属于本地运行数据，默认不纳入 Git：
+
+- `data/`：本地学习资料。
+- `chroma_db/`：ChromaDB 向量数据库运行时数据。
+- `instance/`：本地数据库等运行时文件。
+- `storage/user_memory.json`：本地个人记忆数据。
+- `frontend/node_modules/` 和 `frontend/dist/`：前端依赖及构建产物。
+
+---
+
+
+---
 
 ## 17. 本地运行与环境配置
 
 ### 17.1 环境要求
 
-- Python 3.12（Docker 环境已使用该版本）。
+- Python 3.12。
 - Ollama。
-- 项目依赖。
 - 已下载并配置需要使用的模型。
+- 项目运行依赖。
+
+使用 GPU 进行 Reranker 推理时，还需要配置对应的 PyTorch CUDA 环境。
 
 ### 17.2 配置环境变量
 
-参考 `.env.example` 创建本地 `.env` 文件：
+参考 `.env.example` 创建本地 `.env` 文件。
+
+示例：
 
 ```env
 OLLAMA_BASE_URL=http://YOUR_OLLAMA_HOST:11434
 OLLAMA_MODEL=qwen2:7b-instruct-q4_K_S
 ```
 
-请将示例地址替换为实际可访问的 Ollama 地址。Docker 容器内使用的地址必须能从容器网络访问。
+请将示例地址替换为实际可访问的 Ollama 地址。
+
+Docker 容器内使用的 Ollama 地址必须能够从容器网络访问，不能直接假设容器内的 `localhost` 就是宿主机。
 
 ### 17.3 安装依赖
 
+运行环境：
+
 ```bash
 pip install -r requirements.txt
+```
+
+开发与测试环境：
+
+```bash
+pip install -r requirements-dev.txt
 ```
 
 ### 17.4 启动 API
@@ -889,57 +1077,73 @@ pip install -r requirements.txt
 uvicorn fastapi_app:app --host 0.0.0.0 --port 8000
 ```
 
-然后访问：
+访问：
 
 ```text
 http://localhost:8000/docs
 ```
 
-以上为通用启动方式；若实际代码还有额外环境要求，应以项目当前配置为准。
+### 17.5 运行自动化测试
+
+```bash
+pytest -q
+```
+
+---
 
 ## 18. 当前能力总结
 
-目前 AI Study Agent 已经具备以下主要能力：
+- [✔] Ollama 本地大模型调用
+- [✔] 多轮对话
+- [✔] 长期用户记忆
+- [✔] System Prompt 控制
+- [✔] 基础 Tool Calling
+- [✔] PDF 知识库 RAG
+- [✔] ChromaDB 持久化
+- [✔] PDF 增量更新
+- [✔] 结构化检索结果
+- [✔] RAG 统一检索服务
+- [✔] BGE Reranker 相关性重排
+- [✔] Agent 自主决策
+- [✔] LangGraph 状态图
+- [✔] Checkpoint 状态管理
+- [✔] MCP 工具发现与调用
+- [✔] RAG 检索工具接入 MCP
+- [✔] Planner 多步骤任务规划
+- [✔] 错误恢复相关机制
+- [✔] FastAPI HTTP 服务
+- [✔] 自动化测试结构
+- [✔] 45 项自动化测试通过
+- [✔] Docker 镜像构建
+- [✔] Docker GPU 环境验证
+- [✔] 容器内 Reranker 推理
+- [✔] Docker 容器运行
+- [✔] 容器内 RAG 完整链路验证
+- [✔] 容器重启后的知识库数据读取验证
 
-- [x] Ollama 本地大模型调用
-- [x] 多轮对话
-- [x] 长期用户记忆
-- [x] System Prompt 控制
-- [x] 基础 Tool Calling
-- [x] PDF 知识库 RAG
-- [x] ChromaDB 持久化
-- [x] Agent 自主决策
-- [x] LangGraph 状态图
-- [x] Checkpoint 状态管理
-- [x] MCP 工具发现与调用
-- [x] RAG 检索工具接入 MCP
-- [x] Planner 多步骤任务规划
-- [x] FastAPI HTTP 服务
-- [x] Docker 镜像构建
-- [x] Docker 容器运行
-- [x] 容器内 RAG 与长期记忆读取
-- [x] 容器重启后的数据读取验证
+---
 
 ## 19. 后续开发计划
 
-### 第一阶段：完善工程质量
+### 第一阶段：工程质量完善
 
-- [ ] 完善异常处理和恢复策略。
+- [ ] 继续完善异常处理和恢复策略。
 - [ ] 验证最大循环次数与重试边界。
 - [ ] 改进 Planner 的任务分解和完成判定。
 - [ ] 优化 RAG 检索质量。
-- [ ] 增加自动化测试。
+- [ ] 增加更多自动化测试。
 - [ ] 完善日志和配置管理。
 
-### 第二阶段：完善部署
+### 第二阶段：部署完善
 
+- [ ] 同步更新 Docker Compose 配置。
+- [ ] 验证 Docker Compose GPU 部署。
 - [ ] 验证删除并重新创建容器后的数据持久性。
-- [ ] 整理 Docker 部署文档。
 - [ ] 完善环境变量模板。
 - [ ] 增加部署故障排查指南。
 - [ ] 验证全新环境部署流程。
 
-### 第三阶段：应用完善
+### 第三阶段：前端开发
 
 - [ ] 开发前端交互界面。
 - [ ] 完善会话管理。
@@ -955,17 +1159,20 @@ http://localhost:8000/docs
 - [ ] 整理技术难点和解决方案。
 - [ ] 准备简历项目描述和面试讲解材料。
 
+---
+
 ## 20. 最终目标
 
 将 AI Study Agent 打造成一个具备完整工程结构的个人 AI 应用项目，能够展示：
 
 - LLM 应用开发能力。
-- RAG 知识库构建能力。
+- RAG 知识库构建与检索优化能力。
 - Agent 架构设计能力。
 - LangGraph 流程编排能力。
 - MCP 工具集成能力。
 - FastAPI 服务化能力。
 - Docker 容器化部署能力。
-- 调试、测试与工程化优化能力。
+- GPU 推理环境配置能力。
+- 自动化测试、调试与工程化优化能力。
 
 项目最终目标是形成一个可运行、可展示、可复现、可持续扩展的 AI 应用开发作品，为 GitHub 展示、简历项目经历和 AI 应用开发岗位面试提供支撑。

@@ -1,3 +1,4 @@
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -6,10 +7,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# 安装 Python 依赖
-COPY requirements.txt /app/requirements.txt
+# 安装 GPU 版 PyTorch（CUDA 12.8）
 RUN pip install --upgrade pip && \
-    pip install -r /app/requirements.txt
+    pip install torch==2.7.1 \
+    --index-url https://download.pytorch.org/whl/cu128
+
+# 安装项目依赖
+COPY requirements.txt /app/requirements.txt
+RUN pip install -r /app/requirements.txt
 
 # 复制项目代码
 COPY agent/ /app/agent/
@@ -21,6 +26,7 @@ COPY fastapi_app.py /app/fastapi_app.py
 COPY llm.py /app/llm.py
 COPY memory.py /app/memory.py
 COPY long_memory.py /app/long_memory.py
+COPY database.py /app/database.py
 
 # 创建运行时数据目录
 RUN mkdir -p /app/chroma_db /app/storage

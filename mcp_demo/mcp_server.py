@@ -1,5 +1,7 @@
+
 import sys
 from pathlib import Path
+import json
 
 # =========================
 # 1. 添加项目根目录到 Python 搜索路径
@@ -9,12 +11,17 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 # =========================
-# 2. 导入 MCP 和现有 RAG 检索函数
+# 2. 导入 MCP、RAG 和 Tavily
 # =========================
 
 from mcp.server.mcpserver import MCPServer
-from rag.retriever import search
+from rag.service import retrieve_knowledge
+from tavily import TavilyClient
 
+import os
+from dotenv import load_dotenv
+
+load_dotenv(PROJECT_ROOT / ".env")
 
 # 创建 MCP Server
 mcp = MCPServer("ai-study-agent-server")
@@ -71,16 +78,70 @@ def search_notes(keyword: str) -> str:
 def search_knowledge_base(query: str) -> str:
     """在 AI Study Agent 的 RAG 知识库中检索与问题相关的内容。"""
 
-    results = search(query)
+    results = retrieve_knowledge(query)
 
-    if not results:
-        return "知识库中没有找到相关内容。"
-
-    return "\n\n".join(results)
+    return json.dumps(
+        results,
+        ensure_ascii=False,
+        indent=2
+    )
 
 
 # =========================
-# 5. MCP Resource
+# 5. 新增 Tavily 外部搜索工具
+# =========================
+
+@mcp.tool()
+def search_web(query: str) -> str:
+    """搜索互联网信息，返回网页标题、网址、摘要和相关性分数。"""
+
+    api_key = os.getenv("TAVILY_API_KEY")
+
+    if not api_key:
+        return json.dumps(
+            {"error": "未配置 Tavily API Key"},
+            ensure_ascii=False,
+            indent=2
+        )
+
+    client = TavilyClient(api_key=api_key)
+
+    response = client.search(
+        query=query,
+        search_depth="basic",
+        max_results=5
+    )
+
+    results = []
+
+    for item in response.get("results", []):
+        content = item.get("content") or ""
+
+        # 限制单篇网页正文长度，避免过长内容占用大量上下文
+        max_content_length = 2000
+
+        if len(content) > max_content_length:
+            content = content[:max_content_length] + "\n[正文已截断]"
+
+        results.append({
+            "title": item.get("title") or "",
+            "url": item.get("url") or "",
+            "content": content,
+            "score": item.get("score"),
+        })
+
+    return json.dumps(
+        {
+            "query": query,
+            "total": len(results),
+            "results": results,
+        },
+        ensure_ascii=False,
+        indent=2
+    )
+
+# =========================
+# 6. MCP Resources
 # =========================
 
 @mcp.resource("study://notes/python")
@@ -97,6 +158,7 @@ Python 是一种常用的编程语言。
 
 RAG 是检索增强生成，结合检索系统和大语言模型生成回答。
 """
+
 
 @mcp.resource("study://roadmap")
 def get_learning_roadmap() -> str:
@@ -122,7 +184,7 @@ def get_learning_roadmap() -> str:
 
 
 # =========================
-# 6. 启动 MCP Server
+# 7. 启动 MCP Server
 # =========================
 
 if __name__ == "__main__":

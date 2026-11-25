@@ -19,6 +19,8 @@ class AgentState(TypedDict):
     has_error: Optional[bool]
     error: Optional[str]
     error_stage: Optional[str]
+    error_type: Optional[str]
+    retry_count: Optional[int]
 
     # 工具调用历史
     tool_history: Optional[List[dict]]
@@ -34,8 +36,15 @@ class AgentState(TypedDict):
     memory_saved: Optional[bool]
     memory_used: Optional[bool]
 
-    # 全局错误重试次数
-    retry_count: Optional[int]
+    # 联网搜索次数（独立于全局错误重试次数）
+    web_search_count: Optional[int]
+
+    # 联网搜索原始证据
+    web_evidence: Optional[List[dict]]
+
+    # 本轮新增的联网搜索证据
+    new_web_evidence: Optional[List[dict]]
+
 
     # Planner 计划
     plan: Optional[List[dict]]
@@ -48,6 +57,12 @@ class AgentState(TypedDict):
     plan_completed: Optional[bool]
     plan_failed: Optional[bool]
     plan_results: Optional[List[dict]]
+
+    # 执行过程中成功获取的证据（不代表步骤已通过验收）
+    evidence_results: Optional[List[dict]]
+
+    # Planner 步骤验收反馈
+    plan_step_feedback: Optional[str]
 
     # Graph 执行步数
     step: int

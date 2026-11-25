@@ -1,0 +1,379 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, "Microsoft YaHei", sans-serif;
+  background: #f7f8fa;
+  color: #222;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.app-container {
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* 左侧会话栏 */
+.sidebar {
+  width: 260px;
+  min-width: 260px;
+  background: #202b3c;
+  color: white;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar h2 {
+  font-size: 19px;
+  margin: 0 0 28px;
+}
+
+.new-chat-button {
+  padding: 12px;
+  color: white;
+  background: #34465f;
+  border: 1px solid #52647c;
+  border-radius: 8px;
+  text-align: left;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.new-chat-button:hover {
+  background: #435873;
+}
+
+.new-chat-button:active {
+  transform: scale(0.98);
+}
+
+.conversation-list {
+  margin-top: 30px;
+  overflow-y: auto;
+}
+
+.sidebar-label {
+  color: #aab6c6;
+  font-size: 13px;
+}
+
+/* 会话项目 */
+.conversation-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 6px 9px 12px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  color: #d5dce6;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.conversation-item:hover {
+  background: #34465f;
+}
+
+.conversation-item.active {
+  background: #435873;
+  color: white;
+}
+
+.conversation-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-item.pinned .conversation-title {
+  color: #facc15;
+}
+
+/* 会话操作按钮 */
+.session-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.session-action-button {
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #aab6c6;
+  font-size: 15px;
+  opacity: 0;
+  transition: opacity 0.2s, background 0.2s;
+}
+
+.conversation-item:hover .session-action-button {
+  opacity: 1;
+}
+
+.session-action-button:hover {
+  background: #52647c;
+  color: white;
+}
+
+.session-action-button.is-pinned {
+  color: #facc15;
+  opacity: 1;
+}
+
+.session-action-button.delete-button:hover {
+  background: #ef4444;
+  color: white;
+}
+
+/* 重命名输入框 */
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #60a5fa;
+  border-radius: 4px;
+  outline: none;
+  background: #ffffff;
+  color: #222;
+  font-size: 13px;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  color: #aab6c6;
+  font-size: 12px;
+}
+
+/* 右侧聊天区域 */
+.chat-container {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #f7f8fa;
+}
+
+.chat-header {
+  height: 65px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 32px;
+  background: white;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.chat-header h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 聊天内容 */
+.chat-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 48px;
+  scroll-behavior: smooth;
+}
+
+.welcome-message {
+  margin: auto;
+  text-align: center;
+}
+
+.welcome-message h1 {
+  font-size: 28px;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+.welcome-message p {
+  color: #888;
+}
+
+/* 消息列表 */
+.message-list {
+  width: 100%;
+  max-width: 900px;
+  margin: auto;
+}
+
+/* 消息行基础布局 */
+.message-row {
+  display: flex;
+  width: 100%;
+  margin-bottom: 26px;
+  animation: message-appear 0.2s ease-out;
+}
+
+@keyframes message-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 用户消息靠右 */
+.user-row {
+  justify-content: flex-end;
+}
+
+/* AI 消息靠左 */
+.assistant-row {
+  justify-content: flex-start;
+}
+
+/* 用户消息气泡 */
+.user-message {
+  max-width: 75%;
+  padding: 13px 18px;
+  background: #2563eb;
+  color: white;
+  border-radius: 18px 18px 5px 18px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+}
+
+/* AI 消息气泡 */
+.assistant-message {
+  max-width: 100%;
+  padding: 16px 20px;
+  background: white;
+  color: #222;
+  border: 1px solid #e9edf2;
+  border-radius: 5px 18px 18px 18px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.035);
+}
+
+/* 输入区域 */
+.chat-input-area {
+  flex-shrink: 0;
+  padding: 18px 48px 28px;
+  background: #f7f8fa;
+}
+
+.input-box {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 10px;
+  display: flex;
+  background: white;
+  border: 1px solid #e1e5eb;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.input-box:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+.input-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px;
+  border: none;
+  outline: none;
+  background: transparent;
+}
+
+.input-box button {
+  min-width: 76px;
+  padding: 10px 22px;
+  border: none;
+  border-radius: 9px;
+  background: #2563eb;
+  color: white;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.input-box button:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.input-box button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.input-box button:disabled {
+  background: #93b4f5;
+  cursor: not-allowed;
+}
+
+/* 滚动条 */
+.chat-content::-webkit-scrollbar,
+.conversation-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-content::-webkit-scrollbar-thumb,
+.conversation-list::-webkit-scrollbar-thumb {
+  background: #cbd0d8;
+  border-radius: 10px;
+}
+
+.chat-content::-webkit-scrollbar-thumb:hover,
+.conversation-list::-webkit-scrollbar-thumb:hover {
+  background: #aab2bf;
+}
+
+/* 小屏幕适配 */
+@media (max-width: 768px) {
+  .sidebar {
+    width: 210px;
+    min-width: 210px;
+    padding: 18px 12px;
+  }
+
+  .chat-content {
+    padding: 24px 16px;
+  }
+
+  .chat-input-area {
+    padding: 14px 16px 20px;
+  }
+
+  .user-message {
+    max-width: 88%;
+  }
+
+  .assistant-message-wrapper {
+    max-width: 100%;
+  }
+}

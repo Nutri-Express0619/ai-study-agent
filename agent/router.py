@@ -1,51 +1,95 @@
-
-# Agent 最大决策次数
 MAX_STEP = 15
-
-# 工具执行失败后的最大重试次数
 MAX_RETRY = 1
 
 
+def can_retry(state):
+    retry_count = state.get("retry_count", 0) or 0
+    return retry_count <= MAX_RETRY
+
+
 def should_continue(state):
-    # 整个计划已经完成，结束工作流
-    if state.get("plan_completed", False):
+    """
+    根据 Brain 决策选择工具执行、最终答案处理或结束。
+
+    Planner 保护规则：
+    1. 计划失败：直接结束。
+    2. 计划完成：允许进入最终汇总。
+    3. 计划正在执行：不允许提前进入最终汇总。
+    4. 普通对话和 ReAct 保持原有行为。
+    """
+
+    # Planner 已明确失败，禁止进入最终汇总
+    if state.get("plan_failed", False):
         return "end"
 
-    # 超过最大决策次数，停止继续循环
+    # Planner 所有步骤已经完成，允许正常汇总
+    if state.get("plan_completed", False):
+        return "summary"
+
+    # 判断当前是否正在执行 Planner 步骤
+    is_active_plan = bool(
+        state.get("plan")
+        and state.get("current_task")
+    )
+
+    # 处理全局步数上限
     step = state.get("step", 0)
 
     if step > MAX_STEP:
-        return "end"
+        if is_active_plan:
+            # Planner 未完成时不能因为步数耗尽而伪装成功
+            return "end"
 
-    # 处理工具执行错误
+        # 普通任务保持原有行为
+        return "summary"
+
+    # 处理执行错误
     if state.get("has_error", False):
-        retry_cnt = state.get("retry_count", 0)
-
-        if retry_cnt >= MAX_RETRY + 1:
+        if not can_retry(state):
             return "end"
 
         return "continue"
 
-    # 获取 Brain 决策
     action = state.get("action") or {}
     action_type = action.get("action")
 
-    # Brain 决定最终结束
-    if action_type == "final":
+    # Planner 正在执行时，不允许 Brain 提前结束
+    if is_active_plan:
+        if action_type == "final":
+            return "end"
+
+        if action_type in [
+            "mcp",
+            "rag",
+            "tool",
+            "memory",
+            "chat",
+        ]:
+            return "continue"
+
+        # Planner 中出现无法识别的动作，不允许直接汇总
         return "end"
 
-    # 这些动作需要交给 Executor 执行
-    if action_type in ["mcp", "rag", "tool", "memory", "chat"]:
+    # 以下保持普通对话和 ReAct 原有逻辑
+
+    if action_type == "final":
+        return "summary"
+
+    if action_type in [
+        "mcp",
+        "rag",
+        "tool",
+        "memory",
+        "chat",
+    ]:
         return "continue"
 
-    # 未识别的动作不继续执行
-    return "end"
+    # 普通任务的兜底逻辑保持不变
+    return "summary"
 
 
 def memory_router(state):
-    # 存在待处理的记忆操作时，进入记忆保存节点
     if state.get("new_memory"):
         return "save"
 
-    # 普通问题跳过记忆保存
     return "brain"

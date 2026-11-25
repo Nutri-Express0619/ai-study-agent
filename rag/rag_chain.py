@@ -1,4 +1,4 @@
-from rag.retriever import search
+from rag.service import retrieve_knowledge
 from memory import add_message, get_messages
 from llm import call_llm
 
@@ -7,9 +7,12 @@ from llm import call_llm
 def rag_chat(question):
 
     # 1. 检索知识库
-    docs = search(question)
+    retrieval = retrieve_knowledge(question)
 
-    context = "\n".join(docs)
+    context = "\n".join(
+        item["content"]
+        for item in retrieval["results"]
+    )
 
     print("======检索结果======")
     print(context)

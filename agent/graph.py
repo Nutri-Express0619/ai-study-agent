@@ -1,4 +1,3 @@
-
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
@@ -14,7 +13,7 @@ from agent.nodes import (
     final_summary_node,
 )
 from agent.error_handler import error_handler_node
-from agent.router import should_continue, memory_router
+from agent.router import should_continue, memory_router, can_retry
 
 
 # =====================
@@ -36,7 +35,6 @@ workflow.add_node("plan_progress", plan_progress_node)
 workflow.add_node("plan_step_judge", plan_step_judge_node)
 workflow.add_node("final_summary", final_summary_node)
 
-# Graph 入口
 workflow.add_edge(START, "memory_extractor")
 
 
@@ -46,7 +44,6 @@ workflow.add_edge(START, "memory_extractor")
 def memory_extractor_router(state):
     if state.get("has_error", False):
         return "error"
-
     return memory_router(state)
 
 
@@ -60,7 +57,21 @@ workflow.add_conditional_edges(
     },
 )
 
-workflow.add_edge("memory_save", "planner")
+
+def memory_save_router(state):
+    if state.get("has_error", False):
+        return "error"
+    return "planner"
+
+
+workflow.add_conditional_edges(
+    "memory_save",
+    memory_save_router,
+    {
+        "error": "error_handler",
+        "planner": "planner",
+    },
+)
 
 
 # =====================
@@ -69,13 +80,10 @@ workflow.add_edge("memory_save", "planner")
 def planner_router(state):
     if state.get("has_error", False):
         return "error"
-
     if state.get("plan_failed", False):
         return "failed"
-
     if not state.get("plan") or not state.get("current_task"):
         return "failed"
-
     return "brain"
 
 
@@ -96,7 +104,6 @@ workflow.add_conditional_edges(
 def brain_router(state):
     if state.get("has_error", False):
         return "error"
-
     return should_continue(state)
 
 
@@ -106,6 +113,7 @@ workflow.add_conditional_edges(
     {
         "error": "error_handler",
         "continue": "executor",
+        "summary": "final_summary",
         "end": END,
     },
 )
@@ -118,10 +126,26 @@ def executor_router(state):
     if state.get("has_error", False):
         return "error"
 
+    action = state.get("action") or {}
+
+    # 联网搜索成功后直接进入正常流程
+    if (
+        isinstance(action, dict)
+        and action.get("action") == "mcp"
+        and action.get("tool") == "search_web"
+    ):
+        # Planner 中的搜索仍然进入步骤验收
+        if state.get("plan") and state.get("current_task"):
+            return "judge"
+
+        return "summary"
+
+    # 普通工具保持原有 Planner 路由
     if state.get("plan") and state.get("current_task"):
         return "judge"
 
     return "brain"
+
 
 
 workflow.add_conditional_edges(
@@ -130,9 +154,12 @@ workflow.add_conditional_edges(
     {
         "error": "error_handler",
         "judge": "plan_step_judge",
+        "summary": "final_summary",
         "brain": "brain",
     },
 )
+
+
 
 
 # =====================
@@ -141,13 +168,10 @@ workflow.add_conditional_edges(
 def plan_step_judge_router(state):
     if state.get("has_error", False):
         return "error"
-
     if state.get("plan_failed", False):
         return "failed"
-
     if state.get("plan_step_completed", False):
         return "progress"
-
     return "brain"
 
 
@@ -167,9 +191,10 @@ workflow.add_conditional_edges(
 # 计划推进路由
 # =====================
 def plan_progress_router(state):
+    if state.get("has_error", False):
+        return "error"
     if state.get("plan_completed", False):
         return "summary"
-
     return "brain"
 
 
@@ -177,6 +202,7 @@ workflow.add_conditional_edges(
     "plan_progress",
     plan_progress_router,
     {
+        "error": "error_handler",
         "summary": "final_summary",
         "brain": "brain",
     },
@@ -184,17 +210,14 @@ workflow.add_conditional_edges(
 
 
 # =====================
-# 最终汇总路由
+# 最终答案路由
 # =====================
 def final_summary_router(state):
-    # 只处理最终汇总阶段的 LLM 请求异常。
-    if (
-        state.get("has_error", False)
-        and state.get("error_stage") == "final_summary"
-    ):
+    if state.get("has_error", False) and state.get("error_stage") in {
+        "final_summary",
+        "final_summary_validation",
+    }:
         return "error"
-
-    # 其他最终汇总失败或业务错误不进入 LLM 重试。
     return "end"
 
 
@@ -212,41 +235,42 @@ workflow.add_conditional_edges(
 # 错误恢复路由
 # =====================
 def error_recovery_router(state):
-    retry_count = state.get("retry_count", 0) or 0
-
-    # MAX_RETRY = 1：
-    # 第一次失败允许重试；
-    # 第二次失败后结束。
-    if retry_count >= 2:
-        return "end"
-
     error_stage = state.get("error_stage")
+
+    action = state.get("action") or {}
+    web_search_count = state.get("web_search_count", 0) or 0
+
+    # 第二次联网搜索失败：直接进入最终安全回答
+    is_second_web_search_failure = (
+        error_stage == "executor"
+        and isinstance(action, dict)
+        and action.get("action") == "mcp"
+        and action.get("tool") == "search_web"
+        and web_search_count >= 2
+    )
+
+    if is_second_web_search_failure:
+        return "final_summary"
+
+    # 保留原有全局重试机制
+    if not can_retry(state):
+        if error_stage == "brain":
+            return "final_summary"
+
+        return "end"
 
     recovery_routes = {
         "memory_extractor": "memory_extractor",
+        "memory_save": "memory_save",
         "planner": "planner",
         "brain": "brain",
         "executor": "brain",
         "plan_step_judge": "plan_step_judge",
         "final_summary": "final_summary",
+        "final_summary_validation": "final_summary",
     }
 
     return recovery_routes.get(error_stage, "end")
-
-
-workflow.add_conditional_edges(
-    "error_handler",
-    error_recovery_router,
-    {
-        "memory_extractor": "memory_extractor",
-        "planner": "planner",
-        "brain": "brain",
-        "plan_step_judge": "plan_step_judge",
-        "final_summary": "final_summary",
-        "end": END,
-    },
-)
-
 
 # =====================
 # 编译 Graph，启用 Checkpoint

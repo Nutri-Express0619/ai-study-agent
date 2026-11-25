@@ -1,124 +1,160 @@
 
-from threading import RLock
 from copy import deepcopy
 
 from config import SYSTEM_PROMPT
 
+from database import (
+    initialize_database,
+    create_session_record,
+    session_exists,
+    list_session_records,
+    delete_session_record,
+    insert_message,
+    get_message_records,
+    clear_message_records,
+)
 
-# 每个会话独立保存聊天历史
-# 结构：
-# {
-#     "session_id_1": [
-#         {"role": "system", "content": "..."},
-#         {"role": "user", "content": "..."}
-#     ],
-#     "session_id_2": [...]
-# }
-_sessions = {}
 
-# 保证多请求同时操作时，内存数据不会发生简单的并发读写冲突
-_lock = RLock()
-
-# 兼容旧代码：未传 session_id 时使用默认会话
 DEFAULT_SESSION_ID = "default"
 
 
+# ============================
+# 初始化数据库
+# ============================
+
+initialize_database()
+
+
+# ============================
+# 内部辅助函数
+# ============================
+
+def _validate_session_id(session_id):
+    """检查会话 ID 是否有效。"""
+
+    if not session_id:
+        raise ValueError("session_id 不能为空")
+
+
+def _ensure_session(session_id):
+    """
+    确保会话存在。
+
+    如果会话不存在：
+    1. 创建会话记录
+    2. 写入 System Prompt
+    """
+
+    _validate_session_id(session_id)
+
+    if not session_exists(session_id):
+        create_session_record(session_id)
+
+        insert_message(
+            session_id,
+            "system",
+            SYSTEM_PROMPT,
+        )
+
+
+# ============================
+# 创建会话
+# ============================
+
 def create_session(session_id):
-    """
-    创建一个新的聊天会话。
+    """创建会话并返回完整消息列表。"""
 
-    每个新会话都会拥有独立的聊天历史，
-    并自动初始化 system prompt。
-    """
-    if not session_id:
-        raise ValueError("session_id 不能为空")
+    _validate_session_id(session_id)
 
-    with _lock:
-        if session_id not in _sessions:
-            _sessions[session_id] = [
-                {
-                    "role": "system",
-                    "content": SYSTEM_PROMPT
-                }
-            ]
+    _ensure_session(session_id)
 
-        return deepcopy(_sessions[session_id])
+    return get_messages(session_id)
 
 
-def add_message(role, content, session_id=DEFAULT_SESSION_ID):
-    """
-    向指定会话添加一条消息。
+# ============================
+# 添加消息
+# ============================
 
-    为兼容旧代码，session_id 默认使用 default。
-    """
-    if not session_id:
-        raise ValueError("session_id 不能为空")
+def add_message(
+    role,
+    content,
+    session_id=DEFAULT_SESSION_ID,
+):
+    """向指定会话添加消息。"""
 
-    with _lock:
-        if session_id not in _sessions:
-            _sessions[session_id] = [
-                {
-                    "role": "system",
-                    "content": SYSTEM_PROMPT
-                }
-            ]
+    _validate_session_id(session_id)
 
-        _sessions[session_id].append({
-            "role": role,
-            "content": content
-        })
+    _ensure_session(session_id)
 
+    insert_message(
+        session_id,
+        role,
+        content,
+    )
+
+
+# ============================
+# 获取消息
+# ============================
 
 def get_messages(session_id=DEFAULT_SESSION_ID):
-    """
-    获取指定会话的聊天历史。
+    """获取指定会话的全部聊天记录。"""
 
-    返回副本，避免外部代码直接修改内部数据。
-    """
-    with _lock:
-        if session_id not in _sessions:
-            _sessions[session_id] = [
-                {
-                    "role": "system",
-                    "content": SYSTEM_PROMPT
-                }
-            ]
+    _validate_session_id(session_id)
 
-        return deepcopy(_sessions[session_id])
+    _ensure_session(session_id)
 
+    messages = get_message_records(session_id)
+
+    return deepcopy(messages)
+
+
+# ============================
+# 清空记忆
+# ============================
 
 def clear_memory(session_id=DEFAULT_SESSION_ID):
     """
-    清空指定会话的聊天历史。
+    清空指定会话的聊天记录。
 
-    只重置指定会话，不影响其他会话。
+    清空后重新写入 System Prompt。
     """
-    if not session_id:
-        raise ValueError("session_id 不能为空")
 
-    with _lock:
-        _sessions[session_id] = [
-            {
-                "role": "system",
-                "content": SYSTEM_PROMPT
-            }
-        ]
+    _validate_session_id(session_id)
 
+    _ensure_session(session_id)
+
+    clear_message_records(session_id)
+
+    insert_message(
+        session_id,
+        "system",
+        SYSTEM_PROMPT,
+    )
+
+
+# ============================
+# 删除会话
+# ============================
 
 def delete_session(session_id):
-    """
-    删除指定会话及其聊天历史。
-    """
-    if not session_id:
-        raise ValueError("session_id 不能为空")
+    """删除会话及其全部消息。"""
 
-    with _lock:
-        _sessions.pop(session_id, None)
+    _validate_session_id(session_id)
 
+    delete_session_record(session_id)
+
+
+# ============================
+# 获取会话列表
+# ============================
 
 def list_sessions():
-    """
-    获取当前所有会话 ID。
-    """
-    with _lock:
-        return list(_sessions.keys())
+    """获取所有会话 ID。"""
+
+    sessions = list_session_records()
+
+    return [
+        session["session_id"]
+        for session in sessions
+    ]
