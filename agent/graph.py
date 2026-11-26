@@ -274,6 +274,21 @@ def error_recovery_router(state):
 
     return recovery_routes.get(error_stage, "end")
 
+
+workflow.add_conditional_edges(
+    "error_handler",
+    error_recovery_router,
+    {
+        "memory_extractor": "memory_extractor",
+        "memory_save": "memory_save",
+        "planner": "planner",
+        "brain": "brain",
+        "plan_step_judge": "plan_step_judge",
+        "final_summary": "final_summary",
+        "end": END,
+    },
+)
+
 # =====================
 # 编译 Graph，启用 Checkpoint
 # =====================

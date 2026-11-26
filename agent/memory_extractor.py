@@ -46,9 +46,152 @@ def _normalize_key(key):
         "兴趣爱好": "hobbies",
         "major": "major",
         "专业": "major",
+        "name": "name",
+        "姓名": "name",
+        "nickname": "nickname",
+        "昵称": "nickname",
+        "goal": "goal",
+        "目标": "goal",
     }
 
     return key_mapping.get(key, key)
+
+
+KNOWN_MEMORY_FIELDS = {
+    "name",
+    "nickname",
+    "major",
+    "learning_goal",
+    "hobbies",
+    "goal",
+}
+
+
+def _extract_direct_memories(memory, question):
+    """
+    兼容模型直接返回字段名的记忆格式。
+
+    例如模型返回：
+    {"remember": true, "major": "后端工程师", "learning_goal": "掌握 RAG"}
+
+    这类结果不包含 memory_key / memory_value，
+    需要转换成多个标准的记忆新增操作。
+    """
+
+    operations = []
+
+    for raw_key, raw_value in memory.items():
+        key = _normalize_key(raw_key)
+
+        if key not in KNOWN_MEMORY_FIELDS:
+            continue
+
+        values = raw_value if isinstance(raw_value, list) else [raw_value]
+
+        for value in values:
+            if isinstance(value, str) and value.strip():
+                operations.append(
+                    {
+                        "action": "add",
+                        "key": key,
+                        "value": value.strip(),
+                        "old_value": None,
+                        "new_value": None,
+                    }
+                )
+
+    # 模型有时会漏掉姓名，补充常见的“我叫xxx”表达
+    if not any(item["key"] == "name" for item in operations):
+        match = re.search(
+            r"(?:我叫|我的名字是|名字叫)\s*([^\s，,。；;！!？?]+)",
+            question,
+        )
+
+        if match:
+            operations.insert(
+                0,
+                {
+                    "action": "add",
+                    "key": "name",
+                    "value": match.group(1),
+                    "old_value": None,
+                    "new_value": None,
+                },
+            )
+
+    return operations
+
+
+def _extract_question_memories(question):
+    """
+    从用户原话中确定性提取常见的个人信息。
+
+    模型有时只返回一个字段，甚至会漏掉姓名和学习目标。
+    这里作为补充，确保一次明确表达的多条信息都能保存。
+    """
+
+    operations = []
+
+    def add(key, value):
+        value = value.strip(" ：:，,。；;！!？?、\t\n")
+
+        if not value:
+            return
+
+        if any(
+            item["key"] == key and item["value"] == value
+            for item in operations
+        ):
+            return
+
+        operations.append(
+            {
+                "action": "add",
+                "key": key,
+                "value": value,
+                "old_value": None,
+                "new_value": None,
+            }
+        )
+
+    match = re.search(
+        r"(?:我叫|我的名字是|名字叫)\s*([^\s，,。；;！!？?]+)",
+        question,
+    )
+    if match:
+        add("name", match.group(1))
+
+    match = re.search(
+        r"(?:我|，|,)\s*是\s*(?:一名|一个|个)?\s*([^，,。；;！!？?]+)",
+        question,
+    )
+    if match:
+        add("major", match.group(1))
+
+    match = re.search(
+        r"(?:学习目标|目标是)\s*(?:是|为)?\s*([^，,。；;！!？?]+)",
+        question,
+    )
+    if match:
+        add("learning_goal", match.group(1))
+
+    return operations
+
+
+def _merge_add_operations(primary, extras):
+    """合并新增记忆，并按 key + value 去重。"""
+
+    operations = list(primary)
+
+    for operation in extras:
+        if not any(
+            item["key"] == operation["key"]
+            and item["value"] == operation["value"]
+            for item in operations
+        ):
+            operations.append(operation)
+
+    return operations
 
 
 def _find_exact_memory_value(current, candidate):
@@ -275,7 +418,18 @@ memory_action 只能是 add、update、delete。
             "remember": False
         }
 
+    explicit_operations = _extract_question_memories(question)
+
     if memory.get("remember") is not True:
+        if explicit_operations:
+            log("Memory Extract按用户原话保存", explicit_operations)
+
+            return {
+                "new_memory": explicit_operations,
+                "memory_source": question,
+                "remember": True
+            }
+
         return {
             "new_memory": None,
             "memory_source": question,
@@ -285,7 +439,67 @@ memory_action 只能是 add、update、delete。
     action = memory.get("memory_action")
 
     if action not in {"add", "update", "delete"}:
+        operations = _merge_add_operations(
+            _extract_direct_memories(memory, question),
+            explicit_operations,
+        )
+
+        if operations:
+            log("Memory Extract结构缺失但可保存", operations)
+
+            return {
+                "new_memory": operations,
+                "memory_source": question,
+                "remember": True
+            }
+
         log("Memory Extract结构错误", memory)
+
+        return {
+            "new_memory": None,
+            "memory_source": question,
+            "remember": False
+        }
+
+    # 新增记忆：合并模型字段、直接字段和用户原话中的确定性信息
+    if action == "add":
+        operations = []
+
+        model_key = _normalize_key(memory.get("memory_key"))
+        model_value = memory.get("memory_value")
+
+        if (
+            model_key
+            and isinstance(model_value, str)
+            and model_value.strip()
+        ):
+            operations.append(
+                {
+                    "action": "add",
+                    "key": model_key,
+                    "value": model_value.strip(),
+                    "old_value": None,
+                    "new_value": None,
+                }
+            )
+        else:
+            operations.extend(
+                _extract_direct_memories(memory, question)
+            )
+
+        operations = _merge_add_operations(
+            operations,
+            explicit_operations,
+        )
+
+        if operations:
+            log("Memory Extract新增记忆", operations)
+
+            return {
+                "new_memory": operations,
+                "memory_source": question,
+                "remember": True
+            }
 
         return {
             "new_memory": None,

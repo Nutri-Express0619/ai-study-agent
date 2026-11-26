@@ -1,5 +1,6 @@
 from llm import call_llm, LLMRequestError
 import json
+import re
 from agent.logger import log
 
 
@@ -503,6 +504,49 @@ completed 必须是布尔值 true 或 false。
         return False
 
 
+LOCAL_TOOL_HINTS = {
+    "calculator": ("calculator", "计算器"),
+}
+
+
+def build_explicit_local_tool_action(text):
+    """
+    识别用户明确指定本地工具的场景。
+
+    当前只有 calculator 一个本地工具。
+    模型有时会忽略工具调用指令，这里做一次确定性兜底。
+    """
+
+    if not isinstance(text, str):
+        return None
+
+    lowered = text.lower()
+
+    for tool_name, hints in LOCAL_TOOL_HINTS.items():
+        if not any(hint.lower() in lowered for hint in hints):
+            continue
+
+        if tool_name == "calculator":
+            numbers = re.findall(r"-?\d+(?:\.\d+)?", text)
+
+            if len(numbers) < 2:
+                return None
+
+            def parse_number(raw):
+                return float(raw) if "." in raw else int(raw)
+
+            return {
+                "reason": "用户明确指定本地工具",
+                "action": "tool",
+                "tool": tool_name,
+                "args": {
+                    "a": parse_number(numbers[0]),
+                    "b": parse_number(numbers[1]),
+                },
+            }
+
+    return None
+
 
 def think(state):
     question = state["question"]
@@ -528,6 +572,18 @@ def think(state):
                 break
 
     # =================================
+
+    # =================================
+    # 确定性识别：用户明确指定本地工具
+    # =================================
+    if retry_count == 0 and not has_error:
+        explicit_local_tool = build_explicit_local_tool_action(
+            current_task if plan and current_task else question
+        )
+
+        if explicit_local_tool:
+            log("识别到明确的本地工具调用", explicit_local_tool)
+            return explicit_local_tool
 
     # =================================
     # RAG 检索失败判断

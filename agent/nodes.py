@@ -212,7 +212,11 @@ def memory_extractor_node(state):
     remember = result.get("remember", False)
     new_memory = result.get("new_memory")
 
-    if not remember or not isinstance(new_memory, dict):
+    if (
+        not remember
+        or not isinstance(new_memory, (dict, list))
+        or not new_memory
+    ):
         return {
             "new_memory": None,
             "memory_source": question,
@@ -222,11 +226,17 @@ def memory_extractor_node(state):
             "memory_saved": False,
         }
 
-    if new_memory.get("action") not in {
-        "add",
-        "update",
-        "delete"
-    }:
+    operations = (
+        new_memory
+        if isinstance(new_memory, list)
+        else [new_memory]
+    )
+
+    if any(
+        not isinstance(item, dict)
+        or item.get("action") not in {"add", "update", "delete"}
+        for item in operations
+    ):
         return {
             "new_memory": None,
             "memory_source": question,
@@ -537,77 +547,96 @@ def memory_save_node(state):
     try:
         user_id = "user_001"
 
-        action = new_memory.get("action", "add")
-        key = new_memory.get("key")
-        value = new_memory.get("value")
-        old_value = new_memory.get("old_value")
-        new_value = new_memory.get("new_value")
+        operations = (
+            new_memory
+            if isinstance(new_memory, list)
+            else [new_memory]
+        )
 
-        if action == "add":
-            operation_result = add_memory(user_id, key, value)
+        answers = []
+        all_success = True
 
-        elif action == "update":
-            operation_result = update_memory(
-                user_id, key, old_value, new_value
-            )
+        for operation in operations:
+            if not isinstance(operation, dict):
+                all_success = False
+                answers.append("记忆操作未成功：格式无效。")
+                continue
 
-        elif action == "delete":
-            operation_result = delete_memory(user_id, key, value)
+            action = operation.get("action", "add")
+            key = operation.get("key")
+            value = operation.get("value")
+            old_value = operation.get("old_value")
+            new_value = operation.get("new_value")
 
-        else:
-            operation_result = {
-                "success": False,
-                "message": "未知记忆操作",
-                "changed": False
-            }
-
-        success = operation_result["success"]
-        message = operation_result["message"]
-        changed = operation_result["changed"]
-
-        if success:
             if action == "add":
-                if changed:
-                    answer = f"好的，我已经记住你的{key}：{value}。"
-                else:
-                    answer = f"你的{key}：{value}已经在记忆中了，无需重复保存。"
+                operation_result = add_memory(user_id, key, value)
 
             elif action == "update":
-                if changed:
-                    answer = (
-                        f"好的，我已经把你的"
-                        f"{old_value}"
-                        f"修改为"
-                        f"{new_value}。"
-                    )
-                else:
-                    answer = message
+                operation_result = update_memory(
+                    user_id, key, old_value, new_value
+                )
 
             elif action == "delete":
-                answer = f"好的，我已经删除你的{value}记录。"
+                operation_result = delete_memory(user_id, key, value)
 
-        else:
-            answer = f"记忆操作未成功：{message}。"
+            else:
+                operation_result = {
+                    "success": False,
+                    "message": "未知记忆操作",
+                    "changed": False
+                }
 
-        log(
-            "MEMORY SAVE RESULT",
-            {
-                "action": action,
-                "key": key,
-                "success": success,
-                "changed": changed,
-                "message": message
-            }
-        )
+            success = operation_result["success"]
+            message = operation_result["message"]
+            changed = operation_result["changed"]
+
+            all_success = all_success and success
+
+            if success:
+                if action == "add":
+                    if changed:
+                        answer = f"好的，我已经记住你的{key}：{value}。"
+                    else:
+                        answer = f"你的{key}：{value}已经在记忆中了，无需重复保存。"
+
+                elif action == "update":
+                    if changed:
+                        answer = (
+                            f"好的，我已经把你的"
+                            f"{old_value}"
+                            f"修改为"
+                            f"{new_value}。"
+                        )
+                    else:
+                        answer = message
+
+                else:
+                    answer = f"好的，我已经删除你的{value}记录。"
+
+            else:
+                answer = f"记忆操作未成功：{message}。"
+
+            answers.append(answer)
+
+            log(
+                "MEMORY SAVE RESULT",
+                {
+                    "action": action,
+                    "key": key,
+                    "success": success,
+                    "changed": changed,
+                    "message": message
+                }
+            )
 
         long_memory = get_user_memory(user_id)
 
         return {
-            "memory_saved": success,
+            "memory_saved": all_success,
             "remember": False,
             "new_memory": None,
             "long_memory": long_memory,
-            "answer": answer,
+            "answer": "\n".join(answers),
             "retry_count": state.get("retry_count", 0)
         }
 
