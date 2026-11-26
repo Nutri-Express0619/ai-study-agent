@@ -20,6 +20,128 @@ from llm import call_llm, stream_llm, LLMRequestError
 
 
 # =====================
+# 来源 URL 后处理
+# =====================
+
+URL_PATTERN = re.compile(
+    r"https?://[^\s<>\"'）)】\]，。；！？]+"
+)
+
+MARKDOWN_URL_PATTERN = re.compile(
+    r"\[([^\]]+)\]\((https?://[^)\s]+)\)"
+)
+
+EVIDENCE_URL_KEYS = {
+    "url",
+    "link",
+    "href",
+    "uri",
+    "source",
+    "source_url",
+}
+
+
+def _normalize_evidence_url(url):
+    """统一 URL 形式，便于比较。"""
+
+    return url.strip().rstrip(
+        ".,;:!?)]}，。；：！？、"
+    ).lower()
+
+
+def _collect_evidence_urls(value, urls):
+    """递归收集证据中明确给出的 URL。"""
+
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if (
+                isinstance(item, str)
+                and item.strip().lower().startswith(
+                    ("http://", "https://")
+                )
+                and str(key).lower() in EVIDENCE_URL_KEYS
+            ):
+                urls.add(_normalize_evidence_url(item))
+            elif isinstance(item, (dict, list)):
+                _collect_evidence_urls(item, urls)
+
+    elif isinstance(value, list):
+        for item in value:
+            _collect_evidence_urls(item, urls)
+
+
+def _sanitize_url_segment(segment, allowed_urls):
+    """清理一段普通文本中的非证据 URL，保留可读文字。"""
+
+    def replace_markdown(match):
+        label, url = match.group(1), match.group(2)
+
+        if _normalize_evidence_url(url) in allowed_urls:
+            return match.group(0)
+
+        return label
+
+    segment = MARKDOWN_URL_PATTERN.sub(
+        replace_markdown,
+        segment,
+    )
+
+    def replace_url(match):
+        url = match.group(0)
+
+        if _normalize_evidence_url(url) in allowed_urls:
+            return url
+
+        return ""
+
+    segment = URL_PATTERN.sub(replace_url, segment)
+
+    # 清理 URL 被移除后留下的空括号或空来源标记
+    segment = re.sub(r"[（(]\s*[)）]", "", segment)
+    segment = re.sub(
+        r"[（(]\s*来源\s*[:：]\s*[)）]",
+        "",
+        segment,
+    )
+    segment = re.sub(r"\[(来源\s*[:：][^\]]*)\]", r"\1", segment)
+    segment = re.sub(r"[ \t]+\n", "\n", segment)
+    segment = re.sub(r"\n{3,}", "\n\n", segment)
+
+    return segment
+
+
+def sanitize_answer_urls(answer, state):
+    """
+    只允许最终回答引用证据中真实存在的 URL。
+
+    - 证据里有的 URL 原样保留
+    - 证据里没有的 URL 删除，但保留链接文字和事实内容
+    - 代码块内容不做处理，避免误删示例代码
+    """
+
+    if not isinstance(answer, str) or not answer:
+        return answer
+
+    allowed_urls = set()
+    _collect_evidence_urls(state, allowed_urls)
+
+    # 按代码块分段，代码块内部保持原样
+    parts = re.split(r"(```[\s\S]*?```)", answer)
+
+    sanitized_parts = []
+
+    for index, part in enumerate(parts):
+        if index % 2 == 1:
+            sanitized_parts.append(part)
+        else:
+            sanitized_parts.append(
+                _sanitize_url_segment(part, allowed_urls)
+            )
+
+    return "".join(sanitized_parts).strip()
+
+
+# =====================
 # 流式阶段提示
 # =====================
 
@@ -1080,8 +1202,13 @@ def final_summary_node(state, config=None):
             },
         )
 
+        safe_existing_answer = sanitize_answer_urls(
+            existing_answer,
+            state,
+        )
+
         return {
-            "answer": existing_answer,
+            "answer": safe_existing_answer,
             "source": "mcp",
             "has_error": False,
             "error": None,
@@ -1098,8 +1225,13 @@ def final_summary_node(state, config=None):
             },
         )
 
+        safe_existing_answer = sanitize_answer_urls(
+            existing_answer,
+            state,
+        )
+
         return {
-            "answer": existing_answer,
+            "answer": safe_existing_answer,
             "source": state.get("source") or "existing_answer",
             "has_error": False,
             "error": None,
@@ -1485,6 +1617,8 @@ def final_summary_node(state, config=None):
                 writer({"type": "reset"})
 
             break
+
+        answer = sanitize_answer_urls(answer, state)
 
         errors = validate_answer(answer)
         last_errors = errors

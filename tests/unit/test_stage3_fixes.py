@@ -6,6 +6,7 @@ from agent.memory_extractor import (
     _extract_direct_memories,
     _extract_question_memories,
 )
+from agent.nodes import sanitize_answer_urls
 class Stage3FixesTest(unittest.TestCase):
     def test_extract_question_memories(self):
         operations = _extract_question_memories(
@@ -53,6 +54,54 @@ class Stage3FixesTest(unittest.TestCase):
         ]
 
         self.assertTrue(outgoing)
+
+    def test_sanitize_keeps_evidence_url(self):
+        state = {
+            "web_evidence": [
+                {"url": "https://example.com/rag"}
+            ]
+        }
+
+        answer = "参考[资料](https://example.com/rag)。"
+
+        self.assertEqual(
+            sanitize_answer_urls(answer, state),
+            answer,
+        )
+
+    def test_sanitize_removes_fake_url_and_keeps_label(self):
+        state = {
+            "web_evidence": [
+                {"url": "https://example.com/rag"}
+            ]
+        }
+
+        answer = (
+            "参考[资料](https://example.com/rag)，"
+            "另见[假来源](https://qianwen.ai)。"
+        )
+
+        sanitized = sanitize_answer_urls(answer, state)
+
+        self.assertIn("https://example.com/rag", sanitized)
+        self.assertNotIn("qianwen.ai", sanitized)
+        self.assertIn("假来源", sanitized)
+
+    def test_sanitize_removes_bare_fake_url(self):
+        answer = "结果正确。来源：https://fake.example.com"
+
+        sanitized = sanitize_answer_urls(answer, {})
+
+        self.assertNotIn("https://fake.example.com", sanitized)
+        self.assertIn("结果正确", sanitized)
+
+    def test_sanitize_keeps_code_block(self):
+        answer = "```text\nhttps://fake.example.com\n```"
+
+        self.assertEqual(
+            sanitize_answer_urls(answer, {}),
+            answer,
+        )
 
 
 if __name__ == "__main__":
