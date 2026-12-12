@@ -1,7 +1,10 @@
-
 import sys
-from pathlib import Path
+import os
 import json
+from pathlib import Path
+
+from dotenv import load_dotenv
+
 
 # =========================
 # 1. 添加项目根目录到 Python 搜索路径
@@ -10,18 +13,22 @@ import json
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+
 # =========================
-# 2. 导入 MCP、RAG 和 Tavily
+# 2. 优先加载环境变量
+# =========================
+
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+# =========================
+# 3. 导入 MCP、RAG 和 Tavily
 # =========================
 
 from mcp.server.mcpserver import MCPServer
 from rag.service import retrieve_knowledge
 from tavily import TavilyClient
 
-import os
-from dotenv import load_dotenv
-
-load_dotenv(PROJECT_ROOT / ".env")
 
 # 创建 MCP Server
 mcp = MCPServer("ai-study-agent-server")

@@ -1,4 +1,3 @@
-
 from rag.embedding import get_embedding
 from rag.vectorstore import collection
 from rag.reranker import rerank
@@ -8,15 +7,12 @@ from agent.logger import log
 # 向量初步召回数量
 RETRIEVAL_CANDIDATE_K = 20
 
-# Reranker 相关性过滤阈值（当前实验值）
-RERANK_SCORE_THRESHOLD = 0.0
-
 
 def search(query, top_k=5):
     """
     先通过向量检索召回候选文档，
     再通过 Reranker 重新排序，
-    最后过滤低相关性文档。
+    最后返回排序靠前的 Top-K 文档。
     """
 
     if not isinstance(query, str) or not query.strip():
@@ -59,28 +55,40 @@ def search(query, top_k=5):
         documents=documents
     )
 
-    # 4. 过滤低相关性文档
-    filtered_results = [
-        item
-        for item in rerank_results
-        if item["score"] >= RERANK_SCORE_THRESHOLD
-    ]
+    # 4. 按 Reranker 分数从高到低排序
+    ranked_results = sorted(
+        rerank_results,
+        key=lambda item: item["score"],
+        reverse=True
+    )
 
     log(
-        "Reranker过滤结果",
+        "Reranker排序结果",
         {
             "原始候选数量": len(rerank_results),
-            "过滤后数量": len(filtered_results),
-            "阈值": RERANK_SCORE_THRESHOLD
+            "最终返回数量": min(len(ranked_results), top_k),
+            "最高分": (
+                ranked_results[0]["score"]
+                if ranked_results
+                else None
+            ),
+            "最低分": (
+                ranked_results[-1]["score"]
+                if ranked_results
+                else None
+            )
         }
     )
 
     # 5. 整理最终结果
     structured_results = []
 
-    for item in filtered_results[:top_k]:
+    for item in ranked_results[:top_k]:
 
         index = item["index"]
+
+        if not isinstance(index, int) or not 0 <= index < len(documents):
+            continue
 
         metadata = (
             metadatas[index]

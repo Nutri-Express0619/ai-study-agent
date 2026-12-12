@@ -4,8 +4,11 @@ import os
 from FlagEmbedding import FlagReranker
 
 
-# 本地 Reranker 模型路径
-RERANKER_MODEL_PATH = "/home/lzh/models/bge-reranker-base"
+# Reranker 模型路径，支持通过环境变量配置
+RERANKER_MODEL_PATH = os.getenv(
+    "RERANKER_MODEL_PATH",
+    ""
+).strip()
 
 # 运行设备：
 # 本机默认使用 GPU，Docker 可以通过环境变量指定 CPU
@@ -25,6 +28,13 @@ def get_reranker():
     global _reranker
 
     if _reranker is None:
+        # 检查模型路径是否配置
+        if not RERANKER_MODEL_PATH:
+            raise RuntimeError(
+                "未配置 RERANKER_MODEL_PATH，请在 .env 中设置 Reranker 模型目录"
+            )
+
+        # 检查运行设备
         if RERANKER_DEVICE != "cpu" and not RERANKER_DEVICE.startswith("cuda"):
             raise ValueError(
                 f"不支持的 Reranker 设备：{RERANKER_DEVICE}"
@@ -32,6 +42,7 @@ def get_reranker():
 
         use_fp16 = RERANKER_DEVICE.startswith("cuda")
 
+        # 加载模型
         _reranker = FlagReranker(
             RERANKER_MODEL_PATH,
             use_fp16=use_fp16,

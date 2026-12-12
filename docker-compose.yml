@@ -1,17 +1,31 @@
-version: "3.8"
 
 services:
   ai-study-agent:
-    image: ai-study-agent:latest
-    container_name: ai-study-agent
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+
+    image: ai-study-agent:gpu-test
+    container_name: ai-study-agent-compose-test
     restart: unless-stopped
 
     env_file:
       - .env
 
+    environment:
+      RERANKER_DEVICE: cuda
+      RERANKER_MODEL_PATH: /models/bge-reranker-base
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+
     ports:
-      - "8000:8000"
+      - "8001:8000"
+
+    runtime: nvidia
 
     volumes:
+      - ./instance:/app/instance
       - ./chroma_db:/app/chroma_db
       - ./storage:/app/storage
+      - ./data:/app/data:ro
+      - ${RERANKER_HOST_PATH:-/home/lzh/models/bge-reranker-base}:/models/bge-reranker-base:ro
