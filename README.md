@@ -23,7 +23,7 @@
 |---|---|
 | 后端 | Python、FastAPI、Uvicorn |
 | Agent 编排 | LangGraph |
-| 大语言模型 | Ollama、Qwen2 7B |
+| 大语言模型 | Ollama、Qwen 系列本地模型 |
 | 工具调用 | Tool Calling、MCP |
 | 前端 | Vue 3、Vite、Axios |
 | 知识库 | ChromaDB、Embedding、RAG |
@@ -55,6 +55,8 @@ flowchart TB
     API --> DB["SQLite"]
     AGENT --> CHECKPOINT["LangGraph Checkpoint"]
 ```
+
+说明：当前使用 LangGraph `MemorySaver` 作为 Checkpointer，Checkpoint 数据保存在进程内，程序重启后不会保留。
 
 详细系统架构：
 
@@ -171,13 +173,13 @@ cp .env.example .env
 
 ```env
 OLLAMA_BASE_URL=http://YOUR_OLLAMA_HOST:11434
-OLLAMA_MODEL=qwen2:7b-instruct-q4_K_S
+OLLAMA_MODEL=your_ollama_model
 
 LLM_CONNECT_TIMEOUT=10
 LLM_READ_TIMEOUT=120
 
 RERANKER_HOST_PATH=/your/path/to/bge-reranker-base
-RERANKER_MODEL_PATH=/models/bge-reranker-base
+RERANKER_MODEL_PATH=/your/path/to/bge-reranker-base
 RERANKER_DEVICE=cuda
 ```
 
@@ -186,10 +188,14 @@ RERANKER_DEVICE=cuda
 - `OLLAMA_BASE_URL`：Ollama 服务地址。
 - `OLLAMA_MODEL`：使用的模型名称。
 - `RERANKER_HOST_PATH`：本机 BGE Reranker 模型目录。
-- `RERANKER_MODEL_PATH`：容器内模型挂载路径。
+- `RERANKER_MODEL_PATH`：Reranker 模型加载路径，本机运行时指向本机模型目录。
 - `RERANKER_DEVICE`：模型运行设备，按实际环境配置。
 
 请根据自己的运行环境修改配置，不要将 `.env` 或个人模型路径等敏感信息提交到 GitHub。
+
+本机直接运行时，`RERANKER_MODEL_PATH` 指向宿主机上的模型目录。
+
+使用 Docker Compose 部署时，通过 `RERANKER_HOST_PATH` 指定宿主机模型目录，Compose 会将其挂载到容器内的 `/models/bge-reranker-base`，并覆盖容器内的 `RERANKER_MODEL_PATH`。
 
 ### 4. 启动后端
 
@@ -291,10 +297,6 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-当前测试结果：
-
-```text
-59 passed in 32.08s
 ```
 
 ## 项目文档

@@ -8,3 +8,4 @@ requests==2.34.2
 pypdf==6.19.0
 pydantic==2.13.5
 FlagEmbedding==1.4.2
+tavily-python

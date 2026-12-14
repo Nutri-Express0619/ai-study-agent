@@ -28,4 +28,4 @@ services:
       - ./chroma_db:/app/chroma_db
       - ./storage:/app/storage
       - ./data:/app/data:ro
-      - ${RERANKER_HOST_PATH:-/home/lzh/models/bge-reranker-base}:/models/bge-reranker-base:ro
+      - ${RERANKER_HOST_PATH:?请在.env中配置RERANKER_HOST_PATH}:/models/bge-reranker-base:ro

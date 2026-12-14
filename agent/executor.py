@@ -395,6 +395,8 @@ Planner当前任务：
         # =================================
         if is_web_search:
 
+            new_evidence = []
+
             try:
                 search_data = json.loads(result)
 
@@ -514,7 +516,7 @@ Planner当前任务：
                     "web_search_count": new_web_search_count,
                     "web_evidence": web_evidence,
                     "new_web_evidence": new_evidence,
-                    "answer": answer
+                    "answer": ""
                 }
 
         # =================================
